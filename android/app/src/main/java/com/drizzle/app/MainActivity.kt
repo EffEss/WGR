@@ -75,6 +75,9 @@ class MainActivity : ComponentActivity() {
                 view: WebView, request: WebResourceRequest
             ): WebResourceResponse? {
                 val url = request.url
+                if (url.host == "app.local" && url.path == "/mrww.html") {
+                    return WebResourceResponse("text/html", "UTF-8", assets.open("mrww.html"))
+                }
                 if (url.host == "app.local" && url.path == "/mrww-fetch") {
                     return globeResponse(url.getQueryParameter("url"))
                 }
