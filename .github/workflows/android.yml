@@ -35,18 +35,38 @@ jobs:
           npm install --prefix "$decoder" --ignore-scripts --no-audit omggif@1.0.10
           python3 prototypes/direct-radar/pack-mobile.py android/app/src/main/assets/mrww.html "$decoder/node_modules/omggif/omggif.js"
 
-      # Generate adaptive icon PNGs from appicon_drizzle_1024.png (transparent, for Android)
+      # Generate the launcher assets for the selected app identity.
       - name: Generate launcher icons
+        env:
+          DRIZZLE_WORLDWIDE: ${{ github.ref_name == 'mr-worldwide' }}
         run: |
           pip install --quiet Pillow
           python -c "
           from PIL import Image
           import os
-          src = Image.open('../Assets/appicon_drizzle_1024.png').convert('RGBA')
+          worldwide = os.environ['DRIZZLE_WORLDWIDE'] == 'true'
+          name = 'appicon_mrww.png' if worldwide else 'appicon_drizzle_1024.png'
+          src = Image.open('../Assets/' + name).convert('RGBA')
+          if worldwide:
+              src = src.crop(src.getbbox())
+              src.thumbnail((600, 600), Image.LANCZOS)
+              foreground = Image.new('RGBA', (1024, 1024))
+              foreground.alpha_composite(src, ((1024-src.width)//2, (1024-src.height)//2))
+          else:
+              foreground = src
           for dpi, s in {'xxxhdpi':192,'xxhdpi':144,'xhdpi':96,'hdpi':72,'mdpi':48}.items():
               d = f'app/src/main/res/mipmap-{dpi}'
               os.makedirs(d, exist_ok=True)
-              src.resize((s,s), Image.LANCZOS).save(f'{d}/ic_launcher_foreground.png')
+              foreground.resize((s,s), Image.LANCZOS).save(f'{d}/ic_launcher_foreground.png')
+              if worldwide:
+                  # Older Android versions use the non-adaptive mipmaps.
+                  side = s * 4 // 9
+                  legacy = Image.new('RGBA', (side, side))
+                  mark = src.copy()
+                  mark.thumbnail((side * 9 // 10, side * 9 // 10), Image.LANCZOS)
+                  legacy.alpha_composite(mark, ((side-mark.width)//2, (side-mark.height)//2))
+                  for icon in ('ic_launcher', 'ic_launcher_round'):
+                      legacy.save(f'{d}/{icon}.png')
           "
 
       - uses: gradle/actions/setup-gradle@v5
@@ -97,11 +117,19 @@ jobs:
 
       - name: Build installable MRWW test APK
         if: github.ref_name == 'mr-worldwide'
-        run: gradle assembleDebug --no-daemon
+        run: |
+          gradle assembleDebug --no-daemon -PdrizzleWorldwide=true
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
+          "$aapt" dump badging "$apk" > mrww-badging.txt
+          grep -F "package: name='com.drizzle.mrww'" mrww-badging.txt
+          grep -F "application-label:'Drizzle Worldwide'" mrww-badging.txt
+          unzip -Z1 "$apk" | grep -Fx 'assets/mrww.html'
+          mv "$apk" app/build/outputs/apk/debug/drizzle-mrww.apk
 
       - uses: actions/upload-artifact@v5
         if: github.ref_name == 'mr-worldwide'
         with:
           name: drizzle-mrww-android
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/debug/drizzle-mrww.apk
           if-no-files-found: error
