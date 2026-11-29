@@ -337,7 +337,7 @@ async function globe() {
     regionalChecked=Date.now();
     const job=desktopRegional.list(region,europeHistory).then(({frames,offline})=>{
       if(regionalJob!==job)return;
-      regionalTicks=frames;regionalIssue=offline?'Offline · cached '+region+' radar':'';
+      regionalTicks=frames;regionalIssue=offline?'Offline Â· cached '+region+' radar':'';
     }).catch(()=>{
       if(regionalJob===job)regionalIssue=region+' feed unavailable';
     }).finally(()=>{
@@ -472,6 +472,19 @@ async function globe() {
   };
   async function decodeGif(payload,satellite,readTime){
     const input=typeof payload==='string'?Uint8Array.from(atob(payload),c=>c.charCodeAt(0)):payload;
+    if(!window.ImageDecoder && typeof decodeMobileGif==='function'){
+      const gif=decodeMobileGif(input),frames=[];
+      try{
+        for(let i=0;i<gif.count;i++){
+          const frame=gif.frame(i);
+          if(readTime)readTime(frame);
+          const pixels=extractSiroccoWeather(frame,satellite);
+          frames.push(texture(satellite));
+          gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+        }
+        return frames;
+      }catch(error){frames.forEach(t=>gl.deleteTexture(t));throw error;}
+    }
     const decoder=new ImageDecoder({type:'image/gif',data:input});
     const frames=[];
     const imageCanvas=new OffscreenCanvas(640,480);
@@ -519,7 +532,7 @@ async function globe() {
     return job;
   }
   async function refreshSirocco(keys=gifSelection.map(f=>f.key)){
-    if(!window.ImageDecoder)return;
+    if(!window.ImageDecoder && typeof decodeMobileGif!=='function')return;
     const interval=window.desktopFeeds?295000:55000;
     const available=[...new Set(keys)].filter(key=>catalog[key] && Date.now()-(liveChecks.get(key)||0)>=interval);
     if(!available.length)return;
@@ -813,14 +826,14 @@ async function globe() {
     const local=t=>displayClock.format(new Date(t));
     const first=new Date(ticks[0].time),last=new Date(ticks.at(-1).time);
     const firstDate=displayDate.format(first),lastDate=displayDate.format(last);
-    const range=firstDate===lastDate?firstDate+' · '+local(first)+'–'+local(last):
-      firstDate+' '+local(first)+'–'+lastDate+' '+local(last);
+    const range=firstDate===lastDate?firstDate+' Â· '+local(first)+'â€“'+local(last):
+      firstDate+' '+local(first)+'â€“'+lastDate+' '+local(last);
     $('time').value=index;
     $('stamp').textContent=local(tick.time);
     $('stamp').dateTime=tick.time;
-    $('stamp').title=displayClock.resolvedOptions().timeZone+' · '+new Date(tick.time).toISOString();
+    $('stamp').title=displayClock.resolvedOptions().timeZone+' Â· '+new Date(tick.time).toISOString();
     const opera=layers.find(({grid})=>grid.region==='EUROPE' && europeInView());
-    const detail=layers.filter(f=>f.item.step===1 && f.grid.region!=='EUROPE').map(({grid:f})=>f.region+' '+displaySeconds.format(new Date(f.utc))).join(' · ');
+    const detail=layers.filter(f=>f.item.step===1 && f.grid.region!=='EUROPE').map(({grid:f})=>f.region+' '+displaySeconds.format(new Date(f.utc))).join(' Â· ');
     const radar=displayedGifs.filter(f=>catalog[f.key].mode>3).at(-1);
     const satellite=displayedGifs.filter(f=>catalog[f.key].mode===3 && satelliteDetail(f.key)>.03).at(-1);
     const infraredTooCoarse=!satellite && !radar && !opera && !tick.india && zoom>=7 &&
@@ -831,28 +844,28 @@ async function globe() {
       cam:'Central America',mex:'Mexico',nz:'New Zealand',hatl:'Atlantic',epac:'Eastern Pacific',uk:'UK & Ireland'};
     const sirocco=[radar,satellite].filter(Boolean).map(({key,image})=>{
       const source=catalog[key];
-      return (source.mode===3?'Satellite IR · ':'Sirocco radar · ')+(source.name || sourceLabels[key] || key)+' '+local(image.time)+
+      return (source.mode===3?'Satellite IR Â· ':'Sirocco radar Â· ')+(source.name || sourceLabels[key] || key)+' '+local(image.time)+
         (key==='world'?' (hourly)':'');
-    }).join(' · ');
-    const europeLabel=opera?'OPERA · '+(opera.item.step===1?'Native 1 km':opera.item.step===4?'4 km overview':'8 km overview')+
-      ' · '+local(opera.grid.utc):'';
+    }).join(' Â· ');
+    const europeLabel=opera?'OPERA Â· '+(opera.item.step===1?'Native 1 km':opera.item.step===4?'4 km overview':'8 km overview')+
+      ' Â· '+local(opera.grid.utc):'';
     document.body.classList.toggle('europe',Boolean(opera));
-    $('legend').textContent=tick.india?'IMD CAPPI · observed echoes':opera?'OPERA reflectivity':'NOAA / OPERA reflectivity';
+    $('legend').textContent=tick.india?'IMD CAPPI Â· observed echoes':opera?'OPERA reflectivity':'NOAA / OPERA reflectivity';
     $('scale-row').hidden=Boolean(tick.india);
     $('imd-credit').hidden=!tick.india;
     $('ir-note').hidden=!satellite;
-    $('scale-min').textContent=opera?'−6':'0';
+    $('scale-min').textContent=opera?'âˆ’6':'0';
     $('scale-max').textContent=opera?'54+':'65+';
     const published=regionalTicks.at(-1)?.time;
     const age=published?Math.floor((Date.now()-Date.parse(published))/60000):0;
     $('status').textContent=[range,
-      tick.india?'IMD ground radar · '+local(tick.time):'',
+      tick.india?'IMD ground radar Â· '+local(tick.time):'',
       Date.now()-lastLiveContact<420000?'Sirocco live refresh':
         window.desktopFeeds && sirocco?'Cached Sirocco imagery':'',
       europeLabel,sirocco,detail?'Native grid '+detail:'',
-      regionalIssue || (regionalJob && !published?'Checking '+regionalKey+' radar…':''),
+      regionalIssue || (regionalJob && !published?'Checking '+regionalKey+' radarâ€¦':''),
       age>20?'Latest '+desktopRegion()+' scan '+age+' min old':'',
-      infraredTooCoarse?'Satellite imagery too coarse at this zoom':'',failure].filter(Boolean).join(' · ');
+      infraredTooCoarse?'Satellite imagery too coarse at this zoom':'',failure].filter(Boolean).join(' Â· ');
   }
   async function show(){
     if(!ticks.length)return;
@@ -879,7 +892,7 @@ async function globe() {
     if(version!==revision)return;
     const failed=india===false || result.some(r=>r.status==='rejected');
     if(failed && regionalTicks.length && (tick.india?.endpoint || tick.layers.some(f=>f.endpoint))){
-      regionalIssue=desktopRegion()+' scan unavailable · using fallback imagery';
+      regionalIssue=desktopRegion()+' scan unavailable Â· using fallback imagery';
       regionalTicks=[];regionalChecked=Date.now();
       return refreshView();
     }
@@ -887,7 +900,7 @@ async function globe() {
       index=Math.max(0,ticks.findIndex(t=>t.time===displayedTick.time));
       playing=false;
       $('play').textContent='Play';
-      updateStatus('Next frame unavailable · held current image');
+      updateStatus('Next frame unavailable Â· held current image');
       return;
     }
     layers=result.filter(r=>r.status==='fulfilled').map(r=>r.value);
@@ -924,7 +937,7 @@ async function globe() {
     const end=Object.values(catalog).filter(f=>window.desktopFeeds || f.mode>3).flatMap(f=>f.times)
       .filter(Boolean).map(Date.parse).concat(scans.map(t=>Date.parse(t.time))).reduce((a,b)=>Math.max(a,b),0);
     if(!end){
-      if(window.desktopFeeds){$('status').textContent='Waiting for a radar scan…';repaint();return;}
+      if(window.desktopFeeds){$('status').textContent='Waiting for a radar scanâ€¦';repaint();return;}
       throw Error('No observations in the cache');
     }
     const last=Math.floor(end/300000)*300000;
@@ -1052,21 +1065,34 @@ async function globe() {
       Math.min(e.clientY+13,innerHeight-label.offsetHeight-5)+'px)';
   }
   let drag;
-  canvas.onpointerdown=e=>{stopTour();$('place').hidden=true;canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,moved:false};};
-  canvas.onpointermove=e=>{
-    if(!drag){hover(e);return;}
-    if(!canvas.hasPointerCapture(e.pointerId))return;
-    if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>4)drag.moved=true;
-    if(drag.moved)move(-e.movementX*.23/zoom,e.movementY*.23/zoom,1);
+  const fingers=new Map();
+  const fingerGap=()=>{const [a,b]=fingers.values();return Math.hypot(a.x-b.x,a.y-b.y);};
+  canvas.onpointerdown=e=>{
+    stopTour();$('place').hidden=true;canvas.setPointerCapture(e.pointerId);
+    fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    drag={x:e.clientX,y:e.clientY,moved:fingers.size>1};
   };
-  canvas.onpointerup=e=>{
-    if(drag&&!drag.moved){
+  canvas.onpointermove=e=>{
+    const previous=fingers.get(e.pointerId);
+    if(!previous){if(!drag)hover(e);return;}
+    const pinching=fingers.size===2, before=pinching?fingerGap():0;
+    fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pinching){if(before>0)move(0,0,fingerGap()/before);return;}
+    if(!drag || fingers.size!==1)return;
+    if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>4)drag.moved=true;
+    if(drag.moved)move(-(e.clientX-previous.x)*.23/zoom,(e.clientY-previous.y)*.23/zoom,1);
+  };
+  function endPointer(e){
+    const single=fingers.size===1;
+    fingers.delete(e.pointerId);
+    if(single && drag&&!drag.moved && e.type==='pointerup'){
       const point=pointOnGlobe(e);
       if(point)focus(...point,zoom*2.3);
     }
-    drag=null;
-  };
-  canvas.onpointercancel=()=>{drag=null;};
+    if(!fingers.size)drag=null;
+  }
+  canvas.onpointerup=endPointer;
+  canvas.onpointercancel=endPointer;
   canvas.onpointerleave=()=>{$('place').hidden=true;};
   let wheelRemainder=0,lastWheel=0,scrubPaint=0;
   function seek(to){

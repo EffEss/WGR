@@ -19,6 +19,7 @@ class RadarViewController: UIViewController, WKScriptMessageHandler, WKNavigatio
         let config = WKWebViewConfiguration()
         let controller = WKUserContentController()
         controller.add(self, name: "bridge")
+        controller.addScriptMessageHandler(GlobeFeedBridge(), contentWorld: .page, name: "mrww")
 
         // Inject shim that maps chrome.webview → our bridge
         let shim = WKUserScript(source: Self.bridgeShim, injectionTime: .atDocumentStart, forMainFrameOnly: true)
@@ -344,4 +345,41 @@ class RadarViewController: UIViewController, WKScriptMessageHandler, WKNavigatio
         };
     })();
     """
+}
+
+private final class GlobeFeedBridge: NSObject, WKScriptMessageHandlerWithReply, URLSessionTaskDelegate {
+    private lazy var session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 15
+        config.timeoutIntervalForResource = 30
+        return URLSession(configuration: config, delegate: self, delegateQueue: nil)
+    }()
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        let hosts: Set<String> = ["sirocco.accuweather.com", "aviationweather.gov", "dss.imd.gov.in",
+                                  "object-store.os-api.cci1.ecmwf.int", "s3.waw3-1.cloudferro.com", "noaa-mrms-pds.s3.amazonaws.com"]
+        guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.host == "local",
+              let address = message.body as? String, let url = URL(string: address),
+              url.scheme == "https", let host = url.host, hosts.contains(host),
+              url.port == nil, url.user == nil else {
+            replyHandler(nil, "Invalid radar request")
+            return
+        }
+        session.dataTask(with: url) { data, response, _ in
+            let status = (response as? HTTPURLResponse)?.statusCode
+            let result: [String: Any]
+            if let data, status == 200, data.count <= 32_000_000 {
+                result = ["status": 200, "data": data.base64EncodedString()]
+            } else {
+                result = ["status": status == 404 ? 404 : 503]
+            }
+            DispatchQueue.main.async { replyHandler(result, nil) }
+        }.resume()
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
 }

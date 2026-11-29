@@ -12,6 +12,13 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Pack MRWW globe
+        if: github.ref_name == 'mr-worldwide'
+        run: |
+          decoder=$(mktemp -d)
+          npm install --prefix "$decoder" --ignore-scripts --no-audit omggif@1.0.10
+          python3 prototypes/direct-radar/pack-mobile.py Assets/radar-map.html "$decoder/node_modules/omggif/omggif.js"
+
       # Ensure gitignored local signing config exists for Xcode build settings
       - name: Prepare Local.xcconfig for CI
         run: |

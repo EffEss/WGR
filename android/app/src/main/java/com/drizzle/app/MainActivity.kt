@@ -75,6 +75,9 @@ class MainActivity : ComponentActivity() {
                 view: WebView, request: WebResourceRequest
             ): WebResourceResponse? {
                 val url = request.url
+                if (url.host == "app.local" && url.path == "/mrww-fetch") {
+                    return globeResponse(url.getQueryParameter("url"))
+                }
                 if (url.host == "radar-cache.local") {
                     val name = url.lastPathSegment ?: return null
                     if (!name.matches(Regex("^[a-zA-Z0-9_.]+$"))) return null
@@ -98,8 +101,43 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        webView.loadUrl("https://app.local/radar-map.html")
+        val globe = runCatching { assets.open("mrww.html").use { } }.isSuccess
+        if (globe) webView.removeJavascriptInterface("NativeBridge")
+        webView.loadUrl(if (globe) "https://app.local/mrww.html" else "https://app.local/radar-map.html")
     }
+
+    private fun globeResponse(remote: String?): WebResourceResponse {
+        val bytes = try {
+            val url = URL(remote ?: "")
+            val hosts = setOf("sirocco.accuweather.com", "aviationweather.gov", "dss.imd.gov.in",
+                "object-store.os-api.cci1.ecmwf.int", "s3.waw3-1.cloudferro.com", "noaa-mrms-pds.s3.amazonaws.com")
+            require(url.protocol == "https" && url.host in hosts && url.port == -1 && url.userInfo == null)
+            val connection = url.openConnection() as HttpURLConnection
+            try {
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = 12000
+                connection.readTimeout = 12000
+                val code = connection.responseCode
+                if (code != 200) return globeBytes(if (code == 404) 404 else 503)
+                connection.inputStream.use { input ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(16384)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        require(output.size() + read <= 32_000_000)
+                        output.write(buffer, 0, read)
+                    }
+                    output.toByteArray()
+                }
+            } finally { connection.disconnect() }
+        } catch (_: Exception) { return globeBytes(503) }
+        return globeBytes(200, bytes)
+    }
+
+    private fun globeBytes(code: Int, bytes: ByteArray = ByteArray(0)) =
+        WebResourceResponse("application/octet-stream", null, code,
+            if (code == 200) "OK" else "Unavailable", mapOf("Cache-Control" to "no-store"), bytes.inputStream())
 
     override fun onStart() {
         super.onStart()
