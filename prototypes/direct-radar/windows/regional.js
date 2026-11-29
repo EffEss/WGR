@@ -79,7 +79,7 @@ function decodeRegionalGrid(){
     try{
       const cells=g.region==='EUROPE'?await europe(bytes,g):await mrms(bytes,g);
       const grids={1:cells};
-      for(const step of g.region==='EUROPE'?[4,8]:[8]){
+      for(const step of g.region==='EUROPE'?[2,4,8]:[8]){
         const w=Math.ceil(g.width/step),out=new Uint8Array(w*Math.ceil(g.height/step));
         for(let y=0;y<g.height;y++){
           const dst=Math.floor(y/step)*w;
@@ -100,7 +100,7 @@ const desktopRegional=(()=>{
     EUROPE:[3800,4400,0,0,1000],CONUS:[7000,3500,230,55,.01],CARIB:[3000,1500,270,25,.01],
     ALASKA:[5000,2200,184,72,.01],HAWAII:[2600,2200,196,26,.005],GUAM:[2000,1800,140,18,.005]
   };
-  const cache=new Map(),inflight=new Map(),decoded=new Map(),jobs=new Map();
+  const cache=new Map(),inflight=new Map(),decoded=new Map(),jobs=new Map(),prefetches=new Map();
   const disk=caches.open('regional-radar-v1').catch(()=>null);
   let worker,queue=Promise.resolve(),writes=Promise.resolve();
   const compact=t=>new Date(t).toISOString().replace(/\D/g,'').slice(0,14);
@@ -138,6 +138,18 @@ const desktopRegional=(()=>{
     }).catch(()=>{});
     return writes;
   }
+  function prefetchEurope(stamps,now){
+    const newest=stamps.filter(({s})=>Date.parse(iso(s))<=now+120000)
+      .reduce((a,b)=>!a || b.s>a.s?b:a,null);
+    if(!newest)return;
+    const endpoint='/regional/frame/'+newest.host+'/'+newest.s;
+    if(prefetches.has(endpoint) || decoded.has('EUROPE-'+newest.s))return;
+    // Overlap the latest raster download with listing the older playback hours.
+    const request=frame(endpoint);
+    prefetches.set(endpoint,request);
+    request.catch(()=>{if(prefetches.get(endpoint)===request)prefetches.delete(endpoint);});
+    if(prefetches.size>2)prefetches.delete(prefetches.keys().next().value);
+  }
   async function list(region,history){
     const now=Date.now(),shelf=history?125:55,cacheKey=region+(history?'2h':'');
     const prev=cache.get(cacheKey);
@@ -152,14 +164,17 @@ const desktopRegional=(()=>{
       }else{
         const hours=[];
         for(let t=now;t>=now-(shelf+60)*60000;t-=3600000)hours.push(compact(t).slice(0,10));
-        const results=await Promise.all(hours.map(async hour=>{
+        const results=await Promise.all(hours.map(async (hour,hourIndex)=>{
           for(const host of region==='EUROPE'?['EUROPE','EUROPE2']:[region]){
             try{
               const xml=new DOMParser().parseFromString(await (await response('/regional/index/'+host+'/'+hour)).text(),'text/xml');
               const rx=region==='EUROPE'?/OPERA@(\d{8})T(\d{4})@0@DBZH\.tiff$/:/_(\d{8})-(\d{6})\.grib2\.gz$/;
               const found=[...xml.getElementsByTagName('Key')].map(k=>rx.exec(k.textContent)).filter(Boolean)
                 .map(m=>({s:m[1]+m[2].padEnd(6,'0'),host}));
-              if(found.length)return found;
+              if(found.length){
+                if(region==='EUROPE' && hourIndex===0)prefetchEurope(found,now);
+                return found;
+              }
             }catch{}
           }
           return [];
@@ -198,23 +213,28 @@ const desktopRegional=(()=>{
   async function grid(g,step){
     if(decoded.has(g.id))return decoded.get(g.id)[step];
     if(!jobs.has(g.id)){
-      const work=queue.then(async()=>{
-        const file=await frame(g.endpoint);
-        if(!worker){
-          const url=URL.createObjectURL(new Blob(['('+decodeRegionalGrid.toString()+')()'],{type:'text/javascript'}));
-          worker=new Worker(url);URL.revokeObjectURL(url);
-        }
-        const grids=await new Promise((resolve,reject)=>{
-          worker.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data.grids);
-          worker.onerror=e=>{worker.terminate();worker=null;reject(Error(e.message));};
-          worker.postMessage({g,bytes:file.bytes});
+      const fileRequest=prefetches.get(g.endpoint) || frame(g.endpoint);
+      prefetches.delete(g.endpoint);
+      // Serialize decoding, not network and disk I/O.
+      const work=fileRequest.then(file=>{
+        const decode=queue.then(async()=>{
+          if(!worker){
+            const url=URL.createObjectURL(new Blob(['('+decodeRegionalGrid.toString()+')()'],{type:'text/javascript'}));
+            worker=new Worker(url);URL.revokeObjectURL(url);
+          }
+          const grids=await new Promise((resolve,reject)=>{
+            worker.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data.grids);
+            worker.onerror=e=>{worker.terminate();worker=null;reject(Error(e.message));};
+            worker.postMessage({g,bytes:file.bytes});
+          });
+          remember(g.endpoint,file);
+          decoded.set(g.id,grids);
+          if(decoded.size>3)decoded.delete(decoded.keys().next().value);
+          return grids;
         });
-        remember(g.endpoint,file);
-        decoded.set(g.id,grids);
-        if(decoded.size>3)decoded.delete(decoded.keys().next().value);
-        return grids;
+        queue=decode.catch(()=>{});
+        return decode;
       });
-      queue=work.catch(()=>{});
       jobs.set(g.id,work.finally(()=>jobs.delete(g.id)));
     }
     return (await jobs.get(g.id))[step];

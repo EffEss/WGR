@@ -337,7 +337,9 @@ async function globe() {
     regionalChecked=Date.now();
     const job=desktopRegional.list(region,europeHistory).then(({frames,offline})=>{
       if(regionalJob!==job)return;
-      regionalTicks=frames;regionalIssue=offline?'Offline · cached '+region+' radar':'';
+      const enteringEurope=region==='EUROPE' && !regionalTicks.length;
+      regionalTicks=frames;
+      if(enteringEurope){ticks=frames;index=frames.length-1;}regionalIssue=offline?'Offline · cached '+region+' radar':'';
     }).catch(()=>{
       if(regionalJob===job)regionalIssue=region+' feed unavailable';
     }).finally(()=>{
@@ -847,7 +849,7 @@ async function globe() {
       return (source.mode===3?'Satellite IR · ':'Sirocco radar · ')+(source.name || sourceLabels[key] || key)+' '+local(image.time)+
         (key==='world'?' (hourly)':'');
     }).join(' · ');
-    const europeLabel=opera?'OPERA · '+(opera.item.step===1?'Native 1 km':opera.item.step===4?'4 km overview':'8 km overview')+
+    const europeLabel=opera?'OPERA · '+(opera.item.step===1?'Native 1 km':opera.item.step+' km overview')+
       ' · '+local(opera.grid.utc):'';
     document.body.classList.toggle('europe',Boolean(opera));
     $('legend').textContent=tick.india?'IMD CAPPI · observed echoes':opera?'OPERA reflectivity':'NOAA / OPERA reflectivity';
@@ -880,7 +882,7 @@ async function globe() {
       .map(grid=>({
         grid,
         step:grid.region==='EUROPE' && europeInView() && zoom<6 && (grid.endpoint || previews.has(grid.id))
-          ?4:wantsNative(grid)?1:8,
+          ?grid.endpoint && zoom>=3.5?2:4:wantsNative(grid)?1:8,
         reference:grid.endpoint?grid:coverageGrids.get(grid.region) || grid
       }));
     active=new Set([...next.flatMap(({grid,step,reference})=>[grid.id+'-'+step,reference.id+'-8']),
