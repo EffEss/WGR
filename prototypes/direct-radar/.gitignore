@@ -1,0 +1,5 @@
+__pycache__/
+observations/
+imagery/*
+!imagery/catalog.js
+sirocco-map.html

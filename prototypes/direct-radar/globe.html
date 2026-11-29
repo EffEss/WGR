@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drizzle · Observed reflectivity</title>
+<style>
+:root{color-scheme:dark;background:#0b1118;color:#e1eeee;font:14px system-ui}
+*{box-sizing:border-box}body{margin:0}canvas{display:block;width:100vw;height:100dvh;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}header,footer{position:fixed;left:12px;max-width:calc(100% - 24px);background:#15212cf2;border:1px solid #314452;border-radius:8px;padding:8px 12px}
+header{top:12px}footer{bottom:12px;font-size:12px}small{display:block;color:#bed1d6;margin-top:5px}
+button,select{font:inherit;background:#293c48;border:0;border-radius:4px;color:inherit;padding:4px 8px;cursor:pointer}
+input{vertical-align:middle;max-width:23vw;accent-color:#82c7ca}a{color:#b6dee4}
+#scale{display:inline-block;width:95px;height:7px;background:linear-gradient(to right,#467fa5,#49b669,#f4cd4e,#eb842f,#df3f3a,#bf68bf)}
+body.europe #scale{background:linear-gradient(to right,#0a82c8,#05cdaa,#8ce614,#f0f014,#ffcd14,#ff503c,#fa78ff)}
+#place{position:fixed;top:0;left:0;pointer-events:none;background:#10202cf5;color:#d6faff;border:1px solid #638d97;border-radius:5px;padding:4px 8px;font-size:12px;white-space:nowrap}
+header,footer,#place,button,select,option,input{border-radius:0}
+header,footer{background:#111c24f5;border-color:#596970;border-left:2px solid #bc9c74}
+button,select{border:1px solid #526671;background-color:#22333e}
+button:hover,select:hover,button[aria-pressed=true]{border-color:#d0b58d}
+:focus-visible{outline:2px solid #acd9df;outline-offset:2px}
+input[type=range]{appearance:none;height:4px;background:#6a8088;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:9px;height:15px;background:#b4e1e1;border-radius:0}
+input[type=range]::-moz-range-thumb{width:9px;height:15px;background:#b4e1e1;border:0;border-radius:0}
+@supports (appearance:base-select){select,::picker(select){appearance:base-select}::picker(select){background:#17252e;color:#e1eeee;border:1px solid #526671;border-radius:0}option:checked{background:#314b56}}
+#wind-scale:not([hidden]){display:inline-flex;vertical-align:middle;gap:3px}
+#wind-scale span{display:grid;justify-items:center;font-variant-numeric:tabular-nums;line-height:1.15}
+#wind-scale canvas{width:32px;height:12px;cursor:inherit}
+#annotations{position:fixed;inset:0;pointer-events:none}
+</style>
+<canvas tabindex="0" aria-label="Radar globe. Drag to rotate, click or scroll to zoom, or select a region. Arrow keys rotate."></canvas>
+<canvas id="annotations" aria-hidden="true"></canvas><div id="place" role="tooltip" hidden></div>
+<header><strong>Radar</strong> <select id="region" aria-label="Focus region">
+<option value="world">World</option><option value="us">United States</option><option value="il">Illinois</option><option value="chi">Chicago</option>
+<option value="la">Louisiana</option><option value="ne">Northeast US</option><option value="ny">New York</option>
+<option value="eu">Europe</option><option value="asia">Asia</option><option value="india">India</option><option value="mide">Middle East</option><option value="sam">South America</option>
+<option value="afr">Africa</option><option value="aus">Australia</option><option value="cam">Central America</option><option value="car">Caribbean</option>
+<option value="ak">Alaska</option><option value="hi">Hawaii</option><option value="gu">Guam</option></select>
+<button id="play">Pause</button> <input id="time" type="range" min="0" value="0" aria-label="Radar time" title="Scroll here or Shift+scroll over the globe to scrub time">
+<time id="stamp"></time> <button id="history" hidden aria-pressed="false">2h Europe</button>
+<button id="tour" aria-pressed="false">Chicago tour</button>
+<button id="wind" aria-pressed="false">Wind</button>
+<small id="status">Reading the observation cache…</small></header>
+<footer><span id="legend">NOAA / OPERA reflectivity</span><span id="scale-row"> · <span id="scale-min">0</span> <span id="scale"></span> <span id="scale-max">65+</span> dBZ</span><br>
+<a href="https://www.accuweather.com/">AccuWeather Sirocco</a> ·
+<a href="https://www.nssl.noaa.gov/projects/mrms/">NOAA MRMS</a> ·
+<a href="https://www.eumetnet.eu/observations/weather-radar-network/">EUMETNET OPERA</a>
+(<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) ·
+<a href="https://www.naturalearthdata.com/">Natural Earth</a><span id="imd-credit" hidden> · <a href="https://dss.imd.gov.in/dwr_img/GIS/marine.php">IMD MERCYCLO</a></span><br><span>Shift+scroll to scrub</span><span id="ir-note" hidden> · Satellite IR shows cloud-top temperatures</span><span id="wind-note" title="Surface wind estimated from stations within 120 km and up to 20 minutes before the radar frame" hidden></span> <span id="wind-scale" hidden></span></footer>
+<script src="geography.js"></script><script src="us-boundaries.js"></script><script src="country-boundaries.js"></script><script src="boundary-lines-overview.js"></script>
+<script src="imagery/catalog.js"></script><script src="weather-pixels.js"></script><script src="globe-labels.js"></script><script src="tz-lookup.js"></script><script src="viewer.js"></script></html>

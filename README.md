@@ -1,282 +1,65 @@
-# Drizzle
+# Drizzle Worldwide (MRWW)
 
-The best*, smallest weather application ever made.
+Drizzle Worldwide puts recent weather observations on a globe you can rotate and zoom. Follow an Atlantic storm from orbit, then zoom into Illinois to see individual rain bands on the state radar. The verified Windows x64 build fits in one **900 KiB executable (921,600 bytes)**.
 
-<p align="center">
-  <img src="./Assets/appicon_drizzle_1024.png" alt="WGR icon" width="256" />
-</p>
+![World view showing satellite cloud bands over the Atlantic and observed wind arrows](Assets/screenshots/mrww/world.png)
 
-Also available as a ~222 KB Android APK and a ~176 KB iOS download (~445 KB installed).
+## Running it
 
-![Windows](https://img.shields.io/badge/Windows-10%2F11-0078D6?logo=windows)
-![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android)
-![iOS](https://img.shields.io/badge/iOS-16%2B-000000?logo=apple)
-![watchOS](https://img.shields.io/badge/watchOS-26%2B-000000?logo=apple)
-![Garmin](https://img.shields.io/badge/Garmin%20Venu%20X1%20%2B%20D2%20Mach%202-Connect%20IQ-00A3E0)
-![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus)
-![Size](https://img.shields.io/badge/exe-~182%20KB-green)
-![APK](https://img.shields.io/badge/apk-~222%20KB-green)
-![iOS](https://img.shields.io/badge/ios-~176%20KB-green)
-![watchOS](https://img.shields.io/badge/watch-~699%20KB-green)
+On Windows 10 or 11 x64 with Microsoft Edge WebView2 Runtime installed, open **drizzle-mrww.exe**. Internet access supplies new observations. The executable includes the map, borders, city names, and time-zone lookup. Each user’s downloaded weather is cached under `%LOCALAPPDATA%\Drizzle-mrww` for replay when offline.
 
----
+Drag to rotate, scroll to zoom, and use **Shift + scroll** or the time slider to scrub the observations. **Chicago tour** turns on wind and flies from the whole Earth through the US and Illinois to Chicago. At regional zoom, timestamps follow the time zone at the center of the screen. Hover over the clock for UTC.
 
-## Acknowledgments
+![Chicago and Lake Michigan showing Illinois radar echoes, city labels, local time and wind arrows](Assets/screenshots/mrww/chicago.png)
 
-Radar imagery is provided by [AccuWeather](https://www.accuweather.com) via their [Sirocco](https://sirocco.accuweather.com) public radar mosaic service. AccuWeather has made these animated NEXRAD composites freely available for decades — this project wouldn't exist without that generosity. Thank you, AccuWeather.
+Wind arrows point downwind. Color and length use the mph legend, with the greatest variation between 5 and 25 mph. The globe draws up to 100 arrows, interpolated from nearby surface stations reporting within the preceding 20 minutes. A station reading represents conditions around the station; conditions along an individual road can differ.
 
-This project is not affiliated with, endorsed by, or sponsored by AccuWeather, Inc. All imagery and trademarks remain the property of their respective owners. Please respect AccuWeather's [Terms of Use](https://www.accuweather.com/en/legal).
+## Radar coverage and freshness
 
----
+The globe fetches observations for the region in view. The time slider normally spans up to 45 minutes, depending on the frames the publisher supplies. The displayed timestamp belongs to the observation. A delayed feed can return a successful download with an older scan.
 
-## What It Does
+| View | Source and detail |
+| --- | --- |
+| World | AccuWeather Sirocco enhanced infrared imagery shows cloud-top temperatures. The global product updates hourly. |
+| United States | Sirocco Doppler mosaics progress from national to regional and state detail. NOAA MRMS supplies gridded reflectivity in supported areas including Alaska, Hawaii, Guam and the Caribbean. |
+| Europe | EUMETNET OPERA publishes a five-minute reflectivity composite. Zoom from the overview to the native 1 km grid, or select the two-hour history. |
+| India | IMD MERCYCLO supplies observed CAPPI mosaics at 1 km altitude. The clock shows the frames IMD has published and flags an older latest scan. |
+| Surface wind | Worldwide METAR station observations from the NOAA Aviation Weather Center bulk feed. Arrow coverage follows the available observations. |
 
-Drizzle displays animated radar GIF mosaics.
+![European storm band across central Europe rendered from native 1 km OPERA observations](Assets/screenshots/mrww/europe.png)
 
-- **Click any state** → loads that state's dedicated radar GIF
-- **Click a region button** → loads a multi-state regional composite
-- **Click 🌎 USA** → returns to the national radar mosaic
-- Large states (California, Texas) are split into sub-regions with click-zone detection
+## Platform status
 
-There is no forecast, no temperature, no hourly breakdown. Just radar. That's it.
+| MRWW target | Build status | Verified artifact size |
+| --- | --- | --- |
+| Windows x64 | Standalone globe built and tested, including live downloads and offline replay | 921,600 bytes (900 KiB) |
+| Android | Globe integration and Actions build pending | Unmeasured |
+| iOS | Globe integration and Actions build pending | Unmeasured |
+| Apple Watch (watchOS) | Watch implementation and Actions build pending | Unmeasured |
+| Garmin Connect IQ | Original Drizzle watch target only | No MRWW artifact |
 
-### Screenshots
+The existing [Android workflow](.github/workflows/android.yml) and [iOS and watchOS workflow](.github/workflows/ios.yml) build the mobile projects in this repository. The Windows globe has its own renderer entry point and native feed transport. Mobile globe support requires wiring that functionality into each target and verifying its artifact. The [original Drizzle documentation](README-classic.md) covers the earlier viewers, screenshots, and sizes.
 
-<p align="center"><strong>Windows</strong>
+## Build the Windows globe
 
-![Windows USA view](Assets/screenshots/windows/drizzle_usa.png)
-![Windows state view](Assets/screenshots/windows/drizzle_state.png)
-</p>
-<br />
-
-<p align="center"><strong>Android</strong>
-
-![Android view](Assets/screenshots/android/android.png)
-</p>
-<br />
-
-<p align="center"><strong>iOS / iPadOS (iDrizzle)</strong>
-
-![iOS USA view](Assets/screenshots/ios-iphone/USA_landscape_iOS.png)
-</p>
-<br />
-
-<p align="center"><strong>Apple Watch (iDrizzleWatch)</strong>
-
-![watchOS USA view](Assets/screenshots/watchos/USA_watchOS.png)
-</p>
-
-### Why
-
-Most weather apps ship 100+ MB of runtime to show you a web page. Drizzle does the same thing in ~182 KB on Windows, ~222 KB on Android, ~176 KB download (~445 KB installed) on iOS, and ~700 KB on Apple Watch.
-
-The goal: **how small and self-contained can a useful weather radar viewer be?**
-
----
-
-## How It Works
-
-| Layer | Technology |
-|---|---|
-| **Window** | Win32 `WNDCLASSW` + `CreateWindowExW` — no framework |
-| **Rendering** | WebView2 (Edge/Chromium, already on Windows 10/11) |
-| **Radar source** | AccuWeather `inmasir*.gif` animated mosaics (640×480) |
-| **Map projection** | proj4js LCC → CRS.Simple pixel mapping in Leaflet |
-| **State boundaries** | Embedded GeoJSON (CONUS only), projected to match each GIF |
-| **Assets** | HTML + GeoJSON + icon compiled into the `.exe` as resources |
-| **Downloads** | `URLDownloadToFileW` on background threads, cached to `radar/` |
-
-### Radar Coverage
-
-- **1 national** mosaic (full CONUS)
-- **6 regional** composites (NE, NW, NC, SE, SW, SC) with per-region LCC calibrations
-- **37 state** GIFs + **11 redirects** to neighboring state GIFs (48 CONUS states covered)
-- **6 sub-state** splits (NorCal, CentralCal, SoCal, TX East/South/West)
-
----
-
-## Building
-
-**Prerequisites:** Visual Studio 2022+ (or Build Tools) with C++ desktop workload.
-
-```powershell
-# One-step build (downloads WebView2 SDK automatically)
-.\build.ps1
-```
-
-Or with CMake:
+From the repository root, use Windows x64, Python 3.10 or later, NuGet CLI, and Visual Studio C++ Build Tools with the Windows SDK. The build uses Python’s standard library. Python and the build tools are only needed on the build machine.
 
 ```powershell
 nuget install Microsoft.Web.WebView2 -Version 1.0.3179.45 -OutputDirectory deps
-cmake -B out/build/x64-Release -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build out/build/x64-Release
+python prototypes/direct-radar/windows/build.py
+.\out\drizzle-mrww.exe
 ```
 
-Output is a single `Drizzle.exe` (~182 KB, with embedded version metadata).
+The [Windows packager](prototypes/direct-radar/windows/build.py) embeds the shared WebGL viewer and compressed geography as executable resources. WebView2 provides the renderer. Weather frames download on demand, so the size above measures the executable alone. The user profile, runtime, and changing weather cache have separate disk footprints.
 
-### Android
+Projection work is documented in the [world calibration notes](docs/world-map-calibration.md), [regional fits](docs/world-map-calibration/regional-projections.json), and [Illinois city-anchor check](prototypes/direct-radar/illinois-calibration.json).
 
-Built automatically via GitHub Actions. For Play Store release, use a signed **AAB**.
+## Data and credits
 
-Local setup for store signing:
+- AccuWeather supplies the Sirocco radar mosaics and satellite imagery. Drizzle is an independent viewer. [AccuWeather terms of use](https://www.accuweather.com/en/legal)
+- EUMETNET provides the OPERA composites under CC BY 4.0. Drizzle decodes, projects, and colors the reflectivity grid. [Open Radar Data](https://eumetnet.github.io/openradardata-documentation/) · [License](https://creativecommons.org/licenses/by/4.0/)
+- India Meteorological Department supplies the CAPPI imagery. [MERCYCLO](https://dss.imd.gov.in/dwr_img/GIS/marine.php)
+- NOAA supplies MRMS reflectivity and the aviation surface observations. [MRMS](https://www.nssl.noaa.gov/projects/mrms/) · [Aviation Weather Center](https://aviationweather.gov/data/api/)
+- Natural Earth supplies the public-domain world geography and populated places. PhotoStructure’s tz-lookup provides the compact geographic time-zone lookup. [Natural Earth](https://www.naturalearthdata.com/) · [tz-lookup](https://github.com/photostructure/tz-lookup)
 
-```sh
-cd android
-cp keystore.properties.template keystore.properties
-# edit keystore.properties with your real keystore path + passwords
-
-# Sync shared assets from Assets/
-powershell ./sync-assets.ps1
-
-# Build side-load APK + Play AAB
-gradle assembleRelease bundleRelease
-```
-
-Outputs:
-- `app/build/outputs/apk/release/Drizzle_v{version}.apk` (~222 KB)
-- `app/build/outputs/bundle/release/Drizzle_v{version}.aab` (upload this to Play Console)
-
-Play Console requirements (free app still needs these):
-- App signing key (Play App Signing)
-- App content forms (Data safety, content rating, ads, app access)
-- Privacy policy URL ([docs/PRIVACY.md](docs/PRIVACY.md))
-- Store listing assets (icon, screenshots, feature graphic)
-- **Short promo/demo video captured from your phone while using the app** (recommended for listing quality)
-
-### iOS / iPadOS / macOS (iDrizzle)
-
-Built automatically via GitHub Actions. The iOS-family app is branded as **iDrizzle** (Android remains **Drizzle**). To build locally, requires a Mac with Xcode 26+ (App Store requires the iOS 26 SDK).
-
-```sh
-# Provide your Apple Developer Team ID for local signing (file is gitignored)
-cp ios/Local.xcconfig.template ios/Local.xcconfig
-# then edit ios/Local.xcconfig and set DRIZZLE_DEVELOPMENT_TEAM = <your 10-char Team ID>
-
-# Open in Xcode and run iDrizzle
-open ios/iDrizzle.xcodeproj
-```
-
-> Signing is sourced from `ios/Local.xcconfig`, which is gitignored so no personal
-> Apple Team ID is committed. Leave it empty for simulator builds or CI.
-
-App size on device: ~277 KB.
-
----
-
-### Apple Watch (iDrizzleWatch)
-
-The watchOS app target (`iDrizzleWatch Watch App`) lives in the same Xcode
-project as iOS (`ios/iDrizzle.xcodeproj`) and is distributed as the iPhone app's
-companion watch app (embedded watch content in the iOS archive). It mirrors the
-same radar functionality natively in SwiftUI (watchOS has no `WKWebView`, so
-radar GIFs are downloaded directly on-watch from the same AccuWeather endpoint
-and animated with ImageIO).
-
-```sh
-# Reuses the same ios/Local.xcconfig Team ID as the iPhone app.
-# Open the single project and run the watch target on an Apple Watch destination.
-open ios/iDrizzle.xcodeproj
-```
-
-> `setup-ios-local.sh` prepares local signing config and opens the single project.
-
-App size on device: ~699 KB. The watch build is larger than the iPhone app
-because watchOS has no system `WKWebView`, so it bundles a native SwiftUI radar
-renderer plus the `us-states.geo.json` projection/hit-mapping data and the
-ImageIO GIF-animation stack — none of which the WebView-based platforms ship.
-
----
-
-### Garmin Venu X1 / D2 Mach 2 (Connect IQ)
-
-The Garmin target lives in [`garmin/`](garmin/) as a separate Connect IQ project
-targeting the Venu X1 device id `venux1` and D2 Mach 2 device id `d2mach2`. It
-mirrors the practical watchOS flow natively in Monkey C: direct AccuWeather radar
-image requests, USA / region / state selection via native Garmin menu controls,
-state redirect handling, scaled 640 x 480 radar image display, region fallback when a
-state radar image is unavailable, and a five-minute in-memory radar cache.
-
-```sh
-cd garmin
-monkeyc -f monkey.jungle -o bin/Drizzle.iq -y path/to/developer_key.der
-monkeyc -f monkey.jungle -o bin/DRZLX1.prg -y path/to/developer_key.der -d venux1
-monkeyc -f monkey.jungle -o bin/DRZLD2.prg -y path/to/developer_key.der -d d2mach2
-```
-
-This first Garmin version is intentionally isolated from the existing Windows,
-Android, and iOS build systems. It uses Garmin image requests with AccuWeather's
-640 x 480 Sirocco GIF feed so radar imagery fits the supported watch screens.
-Both Garmin targets have been compiler-verified with Connect IQ Compiler 9.1.0.
-
----
-
-## Publishing to the App Store
-
-iOS releases are automated with GitHub Actions
-([`.github/workflows/ios-release.yml`](.github/workflows/ios-release.yml)). Pushing a
-version tag (e.g. `git tag v2.3.0 && git push origin v2.3.0`) — or running the
-**iOS Release** workflow manually from the Actions tab — archives and uploads one
-iOS archive that includes the embedded watch app companion.
-
-The watch app is still a separate watch target for local build/run/testing on
-Apple Watch, but App Store distribution is delivered through the iOS upload.
-
-Authentication uses an **App Store Connect API key** stored as encrypted GitHub
-repository secrets — no certificates, profiles, or IDs live in the repo.
-
-**See [`docs/PUBLISHING.md`](docs/PUBLISHING.md)** for the full guide: registering
-bundle IDs, generating the API key, required GitHub secrets, and the App Store
-Connect metadata checklist.
-
----
-
-## Project Structure
-
-```
-Drizzle/
-├── main.cpp              # Win32 host, WebView2 init, download threads
-├── WeatherGlance.rc      # Resource script (icon, embedded HTML/JSON)
-├── app.manifest          # DPI awareness, common controls
-├── build.ps1             # One-step Windows build script
-├── CMakeLists.txt
-├── Assets/               # Shared across all platforms
-│   ├── radar-map.html    # All UI, map, projection, and radar logic
-│   ├── us-states.geo.json
-│   ├── iDrizzle.png      # iOS app icon (1024×1024, opaque)
-│   ├── 1024a.png         # Android adaptive icon (1024×1024, transparent)
-│   ├── radar*.png        # Windows icon sources (256/48/32/16, pre-optimized)
-│   └── radar.ico         # Windows icon (16/32/48/256, built by build_ico.py)
-├── android/              # Android WebView wrapper (Kotlin)
-│   └── app/src/main/java/com/drizzle/app/MainActivity.kt
-├── ios/                  # iOS WebView wrapper (Swift)
-│   ├── iDrizzle/
-│   │   ├── RadarViewController.swift
-│   │   └── AppSchemeHandler.swift
-│   └── iDrizzleWatch Watch App/  # watchOS app target (native SwiftUI)
-│       ├── RadarService.swift
-│       ├── GIFImage.swift
-│       └── ContentView.swift
-├── garmin/               # Garmin Connect IQ target for Venu X1
-│   ├── manifest.xml
-│   ├── monkey.jungle
-│   └── source/
-└── .github/workflows/    # CI: builds Android, iOS/watch archive, and Garmin IQ/PRG artifacts
-```
-
----
-
-## Size Optimization Notes
-
-As of Visual Studio 2026 (MSVC 19.50+), the **static Universal CRT** (`libucrt.lib`) grew significantly — adding ~110 KB to any statically-linked exe compared to VS 2022. If you're chasing the smallest possible binary on Windows 10+:
-
-- **Hybrid CRT linking**: compile with `/MT` (static VC runtime) but swap the static ucrt for the dynamic one: `/NODEFAULTLIB:libucrt.lib ucrt.lib`. This keeps `vcruntime` embedded (no redistributable needed) while using `ucrtbase.dll` that ships with every Windows 10+ install.
-- Combined with `/O1 /GL` + `/LTCG /OPT:REF /OPT:ICF`, this now lands around ~182 KB with the current full-color embedded icon (still far below typical desktop app sizes).
-- This is safe for any app that already targets Windows 10+ (e.g., anything using WebView2).
-
----
-
-## License
-
-MIT License — see [LICENSE](LICENSE).
-
-This license applies to the source code in this repository only. Radar imagery accessed by the application is provided by AccuWeather, Inc. and is subject to their terms.
+See the [repository license](LICENSE) for Drizzle source code. Weather products remain subject to their providers’ terms.

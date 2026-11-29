@@ -1,0 +1,163 @@
+{
+  "source": "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2025_Gazetteer/2025_Gaz_place_national.zip",
+  "units": "GIF pixels, Census representative locations versus printed city anchors",
+  "reference_frame": "Sirocco inmasiril_.gif, frame 5, stamped 2026-11-29 06:00 UTC",
+  "method": "Compare the existing WGR state calibration before and after converting its bottom-origin Y to image rows. City anchors are pixel centers selected from the GIF. Census representative locations can differ from the centers used by the GIF.",
+  "points": [
+    {
+      "city": "Milwaukee",
+      "lon": -87.966695,
+      "lat": 43.063348,
+      "pixel": [
+        377.5,
+        72.5
+      ]
+    },
+    {
+      "city": "Chicago",
+      "lon": -87.684939,
+      "lat": 41.837045,
+      "pixel": [
+        392.5,
+        154.5
+      ]
+    },
+    {
+      "city": "Dubuque",
+      "lon": -90.707258,
+      "lat": 42.498901,
+      "pixel": [
+        234.5,
+        111.5
+      ]
+    },
+    {
+      "city": "Rockford",
+      "lon": -89.063478,
+      "lat": 42.2593,
+      "pixel": [
+        316.5,
+        124.5
+      ]
+    },
+    {
+      "city": "Lansing",
+      "lon": -84.560889,
+      "lat": 42.714341,
+      "pixel": [
+        550.5,
+        95.5
+      ]
+    },
+    {
+      "city": "Davenport",
+      "lon": -90.603948,
+      "lat": 41.55682,
+      "pixel": [
+        237.5,
+        176.5
+      ]
+    },
+    {
+      "city": "Peoria",
+      "lon": -89.617198,
+      "lat": 40.751641,
+      "pixel": [
+        287.5,
+        238.5
+      ]
+    },
+    {
+      "city": "Springfield",
+      "lon": -89.644572,
+      "lat": 39.791063,
+      "pixel": [
+        287.5,
+        296.5
+      ]
+    },
+    {
+      "city": "Cincinnati",
+      "lon": -84.505829,
+      "lat": 39.140183,
+      "pixel": [
+        540.5,
+        341.5
+      ]
+    },
+    {
+      "city": "Louisville",
+      "lon": -85.740614,
+      "lat": 38.224728,
+      "pixel": [
+        485.5,
+        398.5
+      ]
+    },
+    {
+      "city": "Columbia",
+      "lon": -92.326387,
+      "lat": 38.94729,
+      "pixel": [
+        150.5,
+        345.5
+      ]
+    },
+    {
+      "city": "Cedar Rapids",
+      "lon": -91.67917,
+      "lat": 41.96419,
+      "pixel": [
+        185.5,
+        147.5
+      ]
+    },
+    {
+      "city": "Des Moines",
+      "lon": -93.610243,
+      "lat": 41.57259,
+      "pixel": [
+        82.5,
+        172.5
+      ]
+    },
+    {
+      "city": "South Bend",
+      "lon": -86.268809,
+      "lat": 41.676643,
+      "pixel": [
+        460.5,
+        166.5
+      ]
+    },
+    {
+      "city": "Fort Wayne",
+      "lon": -85.142791,
+      "lat": 41.088193,
+      "pixel": [
+        519.5,
+        206.5
+      ]
+    },
+    {
+      "city": "Terre Haute",
+      "lon": -87.376036,
+      "lat": 39.464152,
+      "pixel": [
+        403.5,
+        319.5
+      ]
+    },
+    {
+      "city": "St. Louis",
+      "lon": -90.244582,
+      "lat": 38.635699,
+      "pixel": [
+        257.5,
+        369.5
+      ]
+    }
+  ],
+  "rms_before": 113.0146705898485,
+  "rms_after": 4.911060254072644
+}
