@@ -1,6 +1,6 @@
 # Drizzle Worldwide (MRWW)
 
-The best\*, smallest, worldwide weather application ever made.
+The best*, smallest, worldwide weather application ever made.
 
 ![Drizzle Worldwide radar drop with Earth behind it](Assets/appicon_mrww_256.png)
 
