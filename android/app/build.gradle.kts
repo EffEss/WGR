@@ -31,15 +31,12 @@ val hasReleaseSigning =
     !releaseKeyAlias.isNullOrBlank() &&
     !releaseKeyPassword.isNullOrBlank()
 
-val worldwidePreview = providers.gradleProperty("drizzleWorldwide").map { it == "true" }.orElse(false).get()
-
 android {
     namespace = "com.drizzle.app"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = if (worldwidePreview) "com.drizzle.mrww" else "com.drizzle.app"
-        manifestPlaceholders["drizzleAppName"] = if (worldwidePreview) "Drizzle Worldwide" else "Drizzle"
+        applicationId = "com.drizzle.app"
         minSdk = 24
         targetSdk = 36
         // versionCode tracks the sequential build count N (the integer part of

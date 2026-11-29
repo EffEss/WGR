@@ -5,7 +5,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:label="${drizzleAppName}"
+        android:label="Drizzle"
         android:theme="@style/Theme.Drizzle"
         android:supportsRtl="true">
         <activity

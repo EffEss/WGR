@@ -118,12 +118,12 @@ jobs:
       - name: Build installable MRWW test APK
         if: github.ref_name == 'mr-worldwide'
         run: |
-          gradle assembleDebug --no-daemon -PdrizzleWorldwide=true
+          gradle assembleDebug --no-daemon
           apk=app/build/outputs/apk/debug/app-debug.apk
           aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
           "$aapt" dump badging "$apk" > mrww-badging.txt
-          grep -F "package: name='com.drizzle.mrww'" mrww-badging.txt
-          grep -F "application-label:'Drizzle Worldwide'" mrww-badging.txt
+          grep -F "package: name='com.drizzle.app'" mrww-badging.txt
+          grep -F "application-label:'Drizzle'" mrww-badging.txt
           unzip -Z1 "$apk" | grep -Fx 'assets/mrww.html'
           mv "$apk" app/build/outputs/apk/debug/drizzle-mrww.apk
 
