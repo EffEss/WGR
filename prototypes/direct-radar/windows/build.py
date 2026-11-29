@@ -79,7 +79,7 @@ html = re.sub(r'<script src="([^"]+)"></script>', inline_script, html)
 asset("globe.html", html.encode(), "text/html; charset=utf-8")
 dll.CloseCompressor(handle)
 icon = (ROOT/"Assets/mrww.ico").as_posix()
-(BUILD/"assets.rc").write_text(f'101 ICON "{icon}"\n'+"\n".join(resources))
+(BUILD/"assets.rc").write_text(f'101 ICON "{icon}"\n'+"\n".join(resources)+"\n"+textfile(HERE/"version.rc"))
 (BUILD/"routes.h").write_text("static const Asset assets[]={"+",\n".join(routes)+"};\nstatic const Feed feeds[]={"+",\n".join(feeds)+"};")
 where=Path(os.environ["ProgramFiles(x86)"])/"Microsoft Visual Studio/Installer/vswhere.exe"
 vs=subprocess.check_output([where,"-latest","-products","*","-requires","Microsoft.VisualStudio.Component.VC.Tools.x86.x64","-property","installationPath"],text=True).strip()
