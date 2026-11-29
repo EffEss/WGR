@@ -62,7 +62,7 @@ jobs:
 
       - name: Run Android unit tests
         run: |
-          gradle test --no-daemon
+          bash ./gradlew test --no-daemon
 
       - name: Build Android artifacts
         if: github.ref_name != 'mr-worldwide'
@@ -72,7 +72,7 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          gradle assembleRelease bundleRelease --no-daemon
+          bash ./gradlew assembleRelease bundleRelease --no-daemon
 
       - name: Rename artifacts
         if: github.ref_name != 'mr-worldwide'
@@ -95,7 +95,7 @@ jobs:
 
       - name: Build installable MRWW test APK
         if: github.ref_name == 'mr-worldwide'
-        run: gradle assembleDebug --no-daemon
+        run: bash ./gradlew assembleDebug --no-daemon
 
       - uses: actions/upload-artifact@v5
         if: github.ref_name == 'mr-worldwide'
