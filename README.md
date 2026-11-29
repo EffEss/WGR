@@ -1,5 +1,11 @@
 # Drizzle Worldwide (MRWW)
 
+The best*, smallest weather application ever made.
+
+<p align="center">
+  <img src="./Assets/appicon_mrww.png" alt="Drizzle Worldwide radar drop with Earth behind it" width="256" />
+</p>
+
 Drizzle Worldwide puts recent weather observations on a globe you can rotate and zoom. Follow an Atlantic storm from orbit, then zoom into Illinois to see individual rain bands on the state radar. The verified Windows x64 build fits in one **900 KiB executable (921,600 bytes)**.
 
 ![World view showing satellite cloud bands over the Atlantic and observed wind arrows](Assets/screenshots/mrww/world.png)
