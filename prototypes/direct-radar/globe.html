@@ -19,7 +19,10 @@ button:hover,select:hover,button[aria-pressed=true]{border-color:#d0b58d}
 input[type=range]{appearance:none;height:4px;background:#6a8088;cursor:pointer}
 input[type=range]::-webkit-slider-thumb{appearance:none;width:9px;height:15px;background:#b4e1e1;border-radius:0}
 input[type=range]::-moz-range-thumb{width:9px;height:15px;background:#b4e1e1;border:0;border-radius:0}
-@supports (appearance:base-select){select,::picker(select){appearance:base-select}::picker(select){background:#17252e;color:#e1eeee;border:1px solid #526671;border-radius:0}option:checked{background:#314b56}}
+@supports (appearance:base-select){select,::picker(select){appearance:base-select}
+select{display:inline-flex;align-items:center;justify-content:space-between;gap:8px}
+select::picker-icon{flex:none;margin-inline-start:auto}
+::picker(select){background:#17252e;color:#e1eeee;border:1px solid #526671;border-radius:0}option:checked{background:#314b56}}
 #wind-scale:not([hidden]){display:inline-flex;vertical-align:middle;gap:3px}
 #wind-scale span{display:grid;justify-items:center;font-variant-numeric:tabular-nums;line-height:1.15}
 #wind-scale canvas{width:32px;height:12px;cursor:inherit}
@@ -35,7 +38,7 @@ input[type=range]::-moz-range-thumb{width:9px;height:15px;background:#b4e1e1;bor
   .toolbar>strong{display:none}
   .playback{margin-top:5px}
   .toolbar button,.toolbar select{min-height:40px;padding:4px 7px;white-space:nowrap}
-  .toolbar select{flex:1;min-width:0;text-overflow:ellipsis;overflow:hidden}
+  .toolbar select{flex:1;min-width:0;text-overflow:ellipsis;overflow:hidden;line-height:20px}
   .playback #play{min-height:40px;min-width:3.9em}
   .playback #time{flex:1;min-width:24px;width:0;max-width:none;margin:0 3px;height:40px;
     background:linear-gradient(#6a8088,#6a8088) center/100% 4px no-repeat}

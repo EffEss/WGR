@@ -4,8 +4,10 @@ import android.annotation.SuppressLint
 import android.os.Bundle
 import android.os.Looper
 import android.webkit.*
+import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
@@ -59,7 +61,24 @@ class MainActivity : ComponentActivity() {
             // The page has its own responsive CSS for small screens.
             settings.textZoom = 100
         }
-        setContentView(webView)
+        val globe = runCatching { assets.open("mrww.html").use { } }.isSuccess
+        if (globe) {
+            val safeViewport = FrameLayout(this).apply {
+                setBackgroundColor(0xFF0D1117.toInt())
+                addView(webView, FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+                ))
+            }
+            ViewCompat.setOnApplyWindowInsetsListener(safeViewport) { view, insets ->
+                val safe = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+                view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+                insets
+            }
+            setContentView(safeViewport)
+            ViewCompat.requestApplyInsets(safeViewport)
+        } else {
+            setContentView(webView)
+        }
 
         // Serve bundled assets from assets/ via https://app.local/
         val assetLoader = WebViewAssetLoader.Builder()
@@ -104,7 +123,6 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val globe = runCatching { assets.open("mrww.html").use { } }.isSuccess
         if (globe) webView.removeJavascriptInterface("NativeBridge")
         webView.loadUrl(if (globe) "https://app.local/mrww.html" else "https://app.local/radar-map.html")
     }
