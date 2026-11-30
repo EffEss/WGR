@@ -107,16 +107,16 @@ const desktopRegional=(()=>{
   function iso(s){return s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8)+'T'+s.slice(8,10)+':'+s.slice(10,12)+':'+s.slice(12,14)+'Z';}
   async function response(path){
     const r=await fetch(path,{cache:'no-store'});
-    if(!r.ok)throw Error(path+' unavailable');
+    if(!r.ok)throw Error(path.split('?')[0]+' unavailable');
     return r;
   }
   // Published frames are immutable. Cache only successfully decoded publisher bytes.
-  async function frame(path){
+  async function frame(path,remote){
     const store=await disk;
     const hit=await store?.match(path);
     if(hit)return {bytes:new Uint8Array(await hit.arrayBuffer()),hit:true};
     let r;
-    try{r=await response(path);}
+    try{r=await response(remote || path);}
     catch(e){
       if(!path.includes('/EUROPE'))throw e;
       r=await response(path.includes('/EUROPE2/')?path.replace('/EUROPE2/','/EUROPE/'):path.replace('/EUROPE/','/EUROPE2/'));
@@ -150,12 +150,61 @@ const desktopRegional=(()=>{
     request.catch(()=>{if(prefetches.get(endpoint)===request)prefetches.delete(endpoint);});
     if(prefetches.size>2)prefetches.delete(prefetches.keys().next().value);
   }
+  async function imageTimeline(region,now){
+    const since=now-45*60000;
+    if(region==='CANADA'){
+      const xml=new DOMParser().parseFromString(await (await response('/regional/canada')).text(),'text/xml');
+      const layer=[...xml.getElementsByTagName('Layer')].find(n=>
+        [...n.children].some(c=>c.localName==='Name' && c.textContent==='RADAR_1KM_RRAI'));
+      const interval=[...layer?.children || []].find(n=>n.localName==='Dimension' && n.getAttribute('name')==='time');
+      const [start,end,period]=interval?.textContent.trim().split('/') || [];
+      if(period!=='PT6M' || !Number.isFinite(Date.parse(end)) || !Number.isFinite(Date.parse(start)))throw Error('Unexpected ECCC time axis');
+      const frames=[];
+      for(let t=Date.parse(end);t>=Math.max(since,Date.parse(start));t-=360000){
+        if(t>now+120000)continue;
+        const time=new Date(t).toISOString(),key='CANADA-'+compact(t);
+        frames.unshift({time,india:{time,key,region,endpoint:'/regional/frame/CANADA/'+compact(t),bounds:[-141,72,89,31]},layers:[]});
+      }
+      return frames;
+    }
+    const days=[...new Set([now,since].map(t=>new Date(t+8*3600000).toISOString().slice(0,10)))];
+    const results=await Promise.allSettled(days.map(async day=>(await (await response('/regional/singapore/'+day)).json()).data));
+    const frames=new Map();
+    for(const result of results){
+      if(result.status!=='fulfilled')continue;
+      const data=result.value,center=data.projection?.center;
+      if(data.projection?.type!=='Azimuthal Equidistant' || !Number.isFinite(center?.longitude) || !Number.isFinite(center?.latitude))continue;
+      for(const record of data.records || []){
+        const t=Date.parse(record.timestamp);
+        if(!(t>=since && t<=now+120000))continue;
+        const url=new URL(record.image.url);
+        if(url.origin!=='https://dgs-backend-app-assets-production.s3.ap-southeast-1.amazonaws.com' ||
+           !url.pathname.startsWith('/nea-rain-radar-images/png/480km/'))continue;
+        const time=new Date(t).toISOString(),key='SINGAPORE-'+compact(t);
+        frames.set(t,{time,india:{time,key,region,endpoint:'/regional/frame/SINGAPORE/'+compact(t),
+          remote:'/regional/sg-image?'+encodeURIComponent(url.href),bounds:[center.longitude,center.latitude,480000,0]},layers:[]});
+      }
+    }
+    return [...frames.entries()].sort(([a],[b])=>a-b).map(([,frame])=>frame);
+  }
+  async function recordCatalog(cacheKey,now,frames){
+    const result={checked:now,frames,offline:false};cache.set(cacheKey,result);
+    const store=await disk;
+    const saved=frames.map(frame=>frame.india?.remote?{...frame,india:{...frame.india,remote:undefined}}:frame);
+    await store?.put('/regional/catalog/'+cacheKey,new Response(JSON.stringify(saved))).catch(()=>{});
+    return result;
+  }
   async function list(region,history){
     const now=Date.now(),shelf=history?125:55,cacheKey=region+(history?'2h':'');
     const prev=cache.get(cacheKey);
     if(prev && now-prev.checked<60000)return prev;
     if(inflight.has(cacheKey))return inflight.get(cacheKey);
     const job=(async()=>{
+      if(region==='CANADA' || region==='SINGAPORE'){
+        const frames=await imageTimeline(region,now);
+        if(!frames.length)throw Error('No recent '+region+' observations');
+        return recordCatalog(cacheKey,now,frames);
+      }
       let stamps=[];
       if(region==='INDIA'){
         const manifest=await (await response('/regional/india')).json();
@@ -193,10 +242,7 @@ const desktopRegional=(()=>{
         return {time,layers:[{id:key,utc:time,region,width,height,west,north,dx,dy:dx,endpoint,
           projection:region==='EUROPE'?'opera-laea':'geographic'}]};
       });
-      const result={checked:now,frames,offline:false};cache.set(cacheKey,result);
-      const store=await disk;
-      await store?.put('/regional/catalog/'+cacheKey,new Response(JSON.stringify(frames))).catch(()=>{});
-      return result;
+      return recordCatalog(cacheKey,now,frames);
     })().catch(async error=>{
       const store=await disk;
       const saved=await store?.match('/regional/catalog/'+cacheKey);

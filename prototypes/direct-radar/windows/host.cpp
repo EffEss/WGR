@@ -77,12 +77,24 @@ static int get(HINTERNET session,const wstring& url,std::vector<BYTE>& data){
 static wstring regionalUrl(const wstring& path){
     const wstring imd=L"https://dss.imd.gov.in/dwr_img/GIS/marine.php?action=";
     if(path==L"/regional/india")return imd+L"get_radar_mosaic_layers";
+    const wstring canada=L"https://geo.weather.gc.ca/geomet?SERVICE=WMS";
+    const wstring singapore=L"https://api-open.data.gov.sg/v2/real-time/api/weather-radar-images/480km?date=";
+    if(path==L"/regional/canada")return canada+L"&VERSION=1.3.0&REQUEST=GetCapabilities&layer=RADAR_1KM_RRAI";
+    if(path.rfind(L"/regional/singapore/",0)==0){
+        const auto day=path.substr(20);
+        if(day.size()==10 && day.find_first_not_of(L"0123456789-")==wstring::npos)return singapore+day;
+        return {};
+    }
     auto split=path.find(L'/',10), end=path.rfind(L'/');
     if(split==wstring::npos || split==end)return {};
     auto op=path.substr(10,split-10), region=path.substr(split+1,end-split-1), stamp=path.substr(end+1);
     bool list=op==L"index";
     if((!list && op!=L"frame") || stamp.size()!=(list?10:14) || stamp.find_first_not_of(L"0123456789")!=wstring::npos)return {};
     auto day=stamp.substr(0,8), clock=stamp.substr(8);
+    if(region==L"CANADA" && !list)
+        return canada+L"&VERSION=1.1.1&REQUEST=GetMap&LAYERS=RADAR_1KM_RRAI&STYLES=&SRS=EPSG:4326"
+            L"&BBOX=-141,41,-52,72&WIDTH=4000&HEIGHT=3000&FORMAT=image/png&TRANSPARENT=true&TIME="+
+            day.substr(0,4)+L"-"+day.substr(4,2)+L"-"+day.substr(6)+L"T"+clock.substr(0,2)+L":"+clock.substr(2,2)+L":00Z";
     if(region==L"INDIA" && !list)return imd+L"radar_tile&service=WMS&request=GetMap&version=1.1.1&layers=radar:mosaic_cappi_1km_"+
         day+L"_"+clock.substr(0,4)+L"&styles=&srs=EPSG:4326&bbox=66,5,100,38&width=3400&height=3300&format=image/png&transparent=true";
     wstring base,key;
@@ -106,12 +118,18 @@ static HRESULT resource(ICoreWebView2*,ICoreWebView2WebResourceRequestedEventArg
     if(path.rfind(wstring(origin)+L"/",0)!=0)return S_OK;
     path.erase(0,wcslen(origin));
     const auto query=path.find_first_of(L"?#");
+    const auto params=query==wstring::npos ? wstring{} : path.substr(query+1);
     if(query!=wstring::npos)path.resize(query);
     for(const auto& a:assets)if(path==a.path){
         auto stream=unpack(a.id);return reply(args,stream.Get(),stream?200:500,a.mime);
     }
     wstring url,fallback;
-    if(path.rfind(L"/regional/",0)==0)url=regionalUrl(path);
+    if(path==L"/regional/sg-image" && !params.empty() && params.size()<8192){
+        wchar_t decoded[8192];DWORD length=8192;
+        constexpr wchar_t source[]=L"https://dgs-backend-app-assets-production.s3.ap-southeast-1.amazonaws.com/nea-rain-radar-images/png/480km/";
+        if(SUCCEEDED(UrlUnescapeW(const_cast<wchar_t*>(params.c_str()),decoded,&length,0)) &&
+           wstring(decoded).rfind(source,0)==0)url=decoded;
+    }else if(path.rfind(L"/regional/",0)==0)url=regionalUrl(path);
     if(path==L"/feed/wind")url=L"https://aviationweather.gov/data/cache/metars.cache.csv.gz";
     else if(path.rfind(L"/feed/",0)==0){
         for(const auto& f:feeds)if(path==f.path){

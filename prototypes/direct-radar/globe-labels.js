@@ -5,7 +5,7 @@ function globeAnnotations(loadScript, unzip, repaint) {
   const scale=document.getElementById('wind-scale'), rad=Math.PI/180;
   let cities,cityJob,windJob,reports=[],enabled=false,checked=0,revision=0,lastView='';
   let fading=false,lastPaint=0;
-  const targetCount=100, fields=new Map(), arrows=new Map();
+  const targetCount=100, recentMinutes=20, maxAgeMinutes=75, fields=new Map(), arrows=new Map();
   async function unpack(data){return JSON.parse(new TextDecoder().decode(await unzip(data)));}
   function location(x,y){
     return {sl:Math.sin(x*rad),cl:Math.cos(x*rad),sb:Math.sin(y*rad),cb:Math.cos(y*rad)};
@@ -38,11 +38,13 @@ function globeAnnotations(loadScript, unzip, repaint) {
     if(fields.has(time))return fields.get(time);
     const bins=new Map(), ids=new Set(), stamp=Date.parse(time)/1000;
     for(const [id,x,y,t,dir,speed] of reports){
-      if(!(t<=stamp && t>=stamp-1200) || ids.has(id))continue;
+      const age=(stamp-t)/60;
+      if(!(age>=0 && age<maxAgeMinutes) || ids.has(id))continue;
+      const freshness=Math.min(1,(maxAgeMinutes-age)/(maxAgeMinutes-recentMinutes));
       ids.add(id);
       const key=Math.floor((y+90)/2)*180+Math.floor((x+180)/2)%180;
       if(!bins.has(key))bins.set(key,[]);
-      bins.get(key).push({...location(x,y),u:-speed*Math.sin(dir*rad),v:-speed*Math.cos(dir*rad)});
+      bins.get(key).push({...location(x,y),freshness,u:-speed*Math.sin(dir*rad),v:-speed*Math.cos(dir*rad)});
     }
     const field={bins,samples:new Map()};
     if(fields.size>=12)fields.delete(fields.keys().next().value);
@@ -54,7 +56,7 @@ function globeAnnotations(loadScript, unzip, repaint) {
     const reach=120/6371/rad, limit=1-Math.cos(reach*rad);
     const dx=Math.abs(y)+reach>=90?180:Math.asin(Math.sin(reach*rad)/p.cb)/rad;
     const west=Math.floor((x-dx+180)/2), east=Math.min(west+179,Math.floor((x+dx+180)/2));
-    let u=0,v=0,sum=0,nearest=1;
+    let u=0,v=0,sum=0,support=0;
     for(let j=Math.max(0,Math.floor((y-reach+90)/2));j<=Math.min(90,Math.floor((y+reach+90)/2));j++){
       for(let i=west;i<=east;i++){
         const stations=field.bins.get(j*180+(i+180)%180);
@@ -63,13 +65,13 @@ function globeAnnotations(loadScript, unzip, repaint) {
           const dot=p.sb*station.sb+p.cb*station.cb*(p.cl*station.cl+p.sl*station.sl);
           const distance=Math.max(0,1-dot)/limit;
           if(distance>=1)continue;
-          nearest=Math.min(nearest,distance);
-          const weight=(1-distance)**2/(distance+.004);
+          support=Math.max(support,Math.min(1,(1-distance)*4)*station.freshness);
+          const weight=(1-distance)**2/(distance+.004)*station.freshness;
           u+=station.u*weight;v+=station.v*weight;sum+=weight;
         }
       }
     }
-    const result=sum?{u:u/sum,v:v/sum,confidence:Math.min(1,(1-nearest)*4)}:null;
+    const result=sum?{u:u/sum,v:v/sum,confidence:support}:null;
     if(field.samples.size>8000)field.samples.clear();
     field.samples.set(key,result);return result;
   }

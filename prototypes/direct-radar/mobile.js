@@ -2,6 +2,8 @@
 const globeFetch=async(path,options)=>{
   const [_,kind,action,region,stamp]=path.split('/');
   const imd='https://dss.imd.gov.in/dwr_img/GIS/marine.php?action=';
+  const canada='https://geo.weather.gc.ca/geomet?SERVICE=WMS';
+  const singapore='https://api-open.data.gov.sg/v2/real-time/api/weather-radar-images/480km?date=';
   let url,fallback;
   if(kind==='feed'){
     if(action==='wind')url='https://aviationweather.gov/data/cache/metars.cache.csv.gz';
@@ -11,10 +13,16 @@ const globeFetch=async(path,options)=>{
       if(source.includes('/ei/isae'))fallback=base+source.replace('/ei/isae','/ir/isa')+'.gif';
     }
   }else if(kind==='regional'){
-    if(action==='india')url=imd+'get_radar_mosaic_layers';
+    if(path.startsWith('/regional/sg-image?'))url=decodeURIComponent(path.slice('/regional/sg-image?'.length));
+    else if(action==='singapore' && /^\d{4}-\d{2}-\d{2}$/.test(region))url=singapore+region;
+    else if(action==='canada')url=canada+'&VERSION=1.3.0&REQUEST=GetCapabilities&layer=RADAR_1KM_RRAI';
+    else if(action==='india')url=imd+'get_radar_mosaic_layers';
     else if(stamp && /^\d{10}(\d{4})?$/.test(stamp)){
       const list=action==='index',day=stamp.slice(0,8),clock=stamp.slice(8);
-      if(region==='INDIA'){
+      if(region==='CANADA' && !list){
+        const time=day.slice(0,4)+'-'+day.slice(4,6)+'-'+day.slice(6)+'T'+clock.slice(0,2)+':'+clock.slice(2,4)+':00Z';
+        url=canada+'&VERSION=1.1.1&REQUEST=GetMap&LAYERS=RADAR_1KM_RRAI&STYLES=&SRS=EPSG:4326&BBOX=-141,41,-52,72&WIDTH=4000&HEIGHT=3000&FORMAT=image/png&TRANSPARENT=true&TIME='+time;
+      }else if(region==='INDIA'){
         url=imd+'radar_tile&service=WMS&request=GetMap&version=1.1.1&layers=radar:mosaic_cappi_1km_'+day+'_'+clock.slice(0,4)+'&styles=&srs=EPSG:4326&bbox=66,5,100,38&width=3400&height=3300&format=image/png&transparent=true';
       }else{
         const eu=region==='EUROPE'||region==='EUROPE2';

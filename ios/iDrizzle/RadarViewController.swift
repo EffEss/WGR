@@ -358,6 +358,7 @@ private final class GlobeFeedBridge: NSObject, WKScriptMessageHandlerWithReply, 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
         let hosts: Set<String> = ["sirocco.accuweather.com", "aviationweather.gov", "dss.imd.gov.in",
+                "geo.weather.gc.ca", "api-open.data.gov.sg", "dgs-backend-app-assets-production.s3.ap-southeast-1.amazonaws.com",
                                   "object-store.os-api.cci1.ecmwf.int", "s3.waw3-1.cloudferro.com", "noaa-mrms-pds.s3.amazonaws.com"]
         guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.host == "local",
               let address = message.body as? String, let url = URL(string: address),

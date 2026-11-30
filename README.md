@@ -16,7 +16,7 @@ Drag to rotate, scroll to zoom, and use **Shift + scroll** or the time slider to
 
 ![Chicago and Lake Michigan showing Illinois radar echoes, city labels, local time and wind arrows](Assets/screenshots/mrww/chicago.png)
 
-Wind arrows point downwind. Color and length use the mph legend, with the greatest variation between 5 and 25 mph. The globe draws up to 100 arrows, interpolated from nearby surface stations reporting within the preceding 20 minutes. A station reading represents conditions around the station; conditions along an individual road can differ.
+Wind arrows point downwind. Color and length use the mph legend, with the greatest variation between 5 and 25 mph. The globe draws up to 100 arrows, interpolated from surface stations within 120 km. Reports older than 20 minutes fade out by 75 minutes. A station reading represents conditions around the station; conditions along an individual road can differ.
 
 ## Radar coverage and freshness
 
@@ -27,6 +27,8 @@ The globe fetches observations for the region in view. The time slider normally 
 | World | AccuWeather Sirocco enhanced infrared imagery shows cloud-top temperatures. The global product updates hourly. |
 | United States | Sirocco Doppler mosaics progress from national to regional and state detail. NOAA MRMS supplies gridded reflectivity in supported areas including Alaska, Hawaii, Guam and the Caribbean. |
 | Europe | EUMETNET OPERA publishes a five-minute reflectivity composite. Zoom from the overview to the native 1 km grid, or select the two-hour history. |
+| Canada | ECCC GeoMet supplies six-minute observed rain-rate frames from its 1 km source composite. |
+| Singapore | NEA supplies five-minute observed rain-intensity images within 480 km of Singapore. |
 | India | IMD MERCYCLO supplies observed CAPPI mosaics at 1 km altitude. The clock shows the frames IMD has published and flags an older latest scan. |
 | Surface wind | Worldwide METAR station observations from the NOAA Aviation Weather Center bulk feed. Arrow coverage follows the available observations. |
 
@@ -62,6 +64,8 @@ Projection work is documented in the [world calibration notes](docs/world-map-ca
 
 - AccuWeather supplies the Sirocco radar mosaics and satellite imagery. Drizzle is an independent viewer. [AccuWeather terms of use](https://www.accuweather.com/en/legal)
 - EUMETNET provides the OPERA composites under CC BY 4.0. Drizzle decodes, projects, and colors the reflectivity grid. [Open Radar Data](https://eumetnet.github.io/openradardata-documentation/) · [License](https://creativecommons.org/licenses/by/4.0/)
+- Environment and Climate Change Canada supplies the Canadian rain-rate imagery. [ECCC GeoMet radar](https://eccc-msc.github.io/open-data/msc-data/obs_radar/readme_radar_geomet_en/)
+- Singapore's National Environment Agency supplies the regional radar images. [Singapore government open data](https://data.gov.sg/)
 - India Meteorological Department supplies the CAPPI imagery. [MERCYCLO](https://dss.imd.gov.in/dwr_img/GIS/marine.php)
 - NOAA supplies MRMS reflectivity and the aviation surface observations. [MRMS](https://www.nssl.noaa.gov/projects/mrms/) · [Aviation Weather Center](https://aviationweather.gov/data/api/)
 - Natural Earth supplies the public-domain world geography and populated places. PhotoStructure’s tz-lookup provides the compact geographic time-zone lookup. [Natural Earth](https://www.naturalearthdata.com/) · [tz-lookup](https://github.com/photostructure/tz-lookup)

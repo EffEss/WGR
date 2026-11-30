@@ -73,7 +73,16 @@ async function globe() {
         gl_FragColor=vec4(base*(.78+.22*z),1.);return;
       }
       if(mode>5.5){
-        vec2 uv=vec2(mod(geo.x-grid.x,360.),grid.y-geo.y)/grid.zw;
+        vec2 uv;
+        if(mode>6.1){
+          float phi=radians(grid.y), dl=lon-radians(grid.x);
+          float q=clamp(sin(phi)*sin(lat)+cos(phi)*cos(lat)*cos(dl),-1.,1.);
+          if(q<.99)discard;
+          float arc=acos(q), k=arc>0.0001?arc/sin(arc):1.;
+          vec2 meters=6371000.*k*vec2(cos(lat)*sin(dl),
+            cos(phi)*sin(lat)-sin(phi)*cos(lat)*cos(dl));
+          uv=vec2(.5)+meters*vec2(1.,-1.)/(2.*grid.z);
+        }else uv=vec2(mod(geo.x-grid.x,360.),grid.y-geo.y)/grid.zw;
         if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))discard;
         gl_FragColor=weather(texture2D(tex,uv),1.);
         return;
@@ -263,7 +272,7 @@ async function globe() {
   }
   let overviewLines, detailedLines, detailedCountries, loadingGeography;
   let landCanvas, landKey='', landBounds=[0,0,0,0];
-  const positions={world:[-49,42,.91],us:[-98,38,2.8],il:[-89,40,17],chi:[-87.65,41.88,44],la:[-91.8,30.9,15],
+  const positions={ca:[-94,52,5],sg:[103.97,1.35,20],world:[-49,42,.91],us:[-98,38,2.8],il:[-89,40,17],chi:[-87.65,41.88,44],la:[-91.8,30.9,15],
     ne:[-74,42.5,6.4],ny:[-75,42.7,16],eu:[11,51,3.6],
     asia:[104,39,2.2],india:[79,21,3.7],mide:[46,27,3.7],sam:[-64,-4,2.6],afr:[20,18,2.7],aus:[136,-28,3.2],
     gu:[144.8,13.4,16],hi:[-157,21,12],ak:[-151,63,6],cam:[-89.6,20.2,8],car:[-70,19,7]};
@@ -317,6 +326,9 @@ async function globe() {
   function desktopRegion(){
     if(!window.desktopFeeds)return '';
     if(indiaInView())return 'INDIA';
+    if(zoom>=6 && lat>=-3 && lat<=6 && lon>=99.5 && lon<=108.5)return 'SINGAPORE';
+    if(zoom>=2.15 && lat>=41 && lat<=72 && lon>=-141 && lon<=-52 &&
+       placeAt(detailedCountries || boundaries.countries,lon,lat)==='Canada')return 'CANADA';
     if(europeInView())return 'EUROPE';
     if(zoom<2)return '';
     const east=(lon+360)%360;
@@ -337,9 +349,9 @@ async function globe() {
     regionalChecked=Date.now();
     const job=desktopRegional.list(region,europeHistory).then(({frames,offline})=>{
       if(regionalJob!==job)return;
-      const enteringEurope=region==='EUROPE' && !regionalTicks.length;
+      const enteringRegion=['EUROPE','CANADA','SINGAPORE'].includes(region) && !regionalTicks.length;
       regionalTicks=frames;
-      if(enteringEurope){ticks=frames;index=frames.length-1;}regionalIssue=offline?'Offline · cached '+region+' radar':'';
+      if(enteringRegion){ticks=frames;index=frames.length-1;}regionalIssue=offline?'Offline · cached '+region+' radar':'';
     }).catch(()=>{
       if(regionalJob===job)regionalIssue=region+' feed unavailable';
     }).finally(()=>{
@@ -377,23 +389,29 @@ async function globe() {
       const job=(async()=>{
         let im,bounds=frame.bounds;
         if(frame.endpoint){
-          const file=await desktopRegional.frame(frame.endpoint);
+          const file=await desktopRegional.frame(frame.endpoint,frame.remote);
           im=await createImageBitmap(new Blob([file.bytes],{type:'image/png'}));
-          if(im.width!==3400 || im.height!==3300){im.close();throw Error('IMD raster dimensions changed');}
-          // Preserve every echo while avoiding a 45 MB mostly transparent GPU texture per frame.
-          const ctx=new OffscreenCanvas(im.width,im.height).getContext('2d',{willReadFrequently:true});
-          ctx.drawImage(im,0,0);
-          const {data}=ctx.getImageData(0,0,im.width,im.height);
-          let left=im.width,top=im.height,right=-1,bottom=-1;
-          for(let y=0;y<im.height;y++)for(let x=0;x<im.width;x++){
-            if(!data[(y*im.width+x)*4+3])continue;
-            if(x<left)left=x;if(x>right)right=x;if(y<top)top=y;bottom=y;
+          if(frame.region==='CANADA' || frame.region==='SINGAPORE'){
+            const [w,h]=frame.region==='CANADA'?[4000,3000]:[480,480];
+            if(im.width!==w || im.height!==h){im.close();throw Error('Regional raster dimensions changed');}
+            desktopRegional.remember(frame.endpoint,file);
+          }else{
+            if(im.width!==3400 || im.height!==3300){im.close();throw Error('IMD raster dimensions changed');}
+            // Preserve every echo while avoiding a 45 MB mostly transparent GPU texture per frame.
+            const ctx=new OffscreenCanvas(im.width,im.height).getContext('2d',{willReadFrequently:true});
+            ctx.drawImage(im,0,0);
+            const {data}=ctx.getImageData(0,0,im.width,im.height);
+            let left=im.width,top=im.height,right=-1,bottom=-1;
+            for(let y=0;y<im.height;y++)for(let x=0;x<im.width;x++){
+              if(!data[(y*im.width+x)*4+3])continue;
+              if(x<left)left=x;if(x>right)right=x;if(y<top)top=y;bottom=y;
+            }
+            desktopRegional.remember(frame.endpoint,file);
+            if(right<0){im.close();return null;}
+            const w=right-left+1,h=bottom-top+1;
+            const crop=await createImageBitmap(im,left,top,w,h);im.close();im=crop;
+            bounds=[66+left*.01,38-top*.01,w*.01,h*.01];
           }
-          desktopRegional.remember(frame.endpoint,file);
-          if(right<0){im.close();return null;}
-          const w=right-left+1,h=bottom-top+1;
-          const crop=await createImageBitmap(im,left,top,w,h);im.close();im=crop;
-          bounds=[66+left*.01,38-top*.01,w*.01,h*.01];
         }else{
           await script('imagery/'+frame.key+'.js');
           im=new Image();im.src='data:image/png;base64,'+indiaImages.get(frame.key);
@@ -769,7 +787,7 @@ async function globe() {
     drawGifs(false);
     if(displayedIndia){
       gl.uniform1f(u.phase,1);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-      gl.uniform1f(u.mode,6);gl.uniform4fv(u.grid,displayedIndia.frame.bounds);
+      gl.uniform1f(u.mode,displayedIndia.frame.region==='SINGAPORE'?6.25:6);gl.uniform4fv(u.grid,displayedIndia.frame.bounds);
       gl.bindTexture(gl.TEXTURE_2D,displayedIndia.t);gl.drawArrays(gl.TRIANGLES,0,3);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
@@ -852,16 +870,20 @@ async function globe() {
     const europeLabel=opera?'OPERA · '+(opera.item.step===1?'Native 1 km':opera.item.step+' km overview')+
       ' · '+local(opera.grid.utc):'';
     document.body.classList.toggle('europe',Boolean(opera));
-    $('legend').textContent=tick.india?'IMD CAPPI · observed echoes':opera?'OPERA reflectivity':'NOAA / OPERA reflectivity';
+    const imageRegion=tick.india?.region;
+    const imageLabel=imageRegion==='CANADA'?'ECCC rain rate':imageRegion==='SINGAPORE'?'NEA rain intensity':'IMD CAPPI';
+    $('canada-credit').hidden=imageRegion!=='CANADA';
+    $('singapore-credit').hidden=imageRegion!=='SINGAPORE';
+    $('legend').textContent=tick.india?imageLabel+' · observed radar':opera?'OPERA reflectivity':'NOAA / OPERA reflectivity';
     $('scale-row').hidden=Boolean(tick.india);
-    $('imd-credit').hidden=!tick.india;
+    $('imd-credit').hidden=!tick.india || Boolean(imageRegion);
     $('ir-note').hidden=!satellite;
     $('scale-min').textContent=opera?'−6':'0';
     $('scale-max').textContent=opera?'54+':'65+';
     const published=regionalTicks.at(-1)?.time;
     const age=published?Math.floor((Date.now()-Date.parse(published))/60000):0;
     $('status').textContent=[range,
-      tick.india?'IMD ground radar · '+local(tick.time):'',
+      tick.india?(imageRegion?imageLabel:'IMD ground radar')+' · '+local(tick.time):'',
       Date.now()-lastLiveContact<420000?'Sirocco live refresh':
         window.desktopFeeds && sirocco?'Cached Sirocco imagery':'',
       europeLabel,sirocco,detail?'Native grid '+detail:'',
