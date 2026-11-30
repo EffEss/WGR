@@ -1,7 +1,15 @@
 name: Android
 on:
   push:
-    paths: ['android/**', 'Assets/radar-map.html', 'Assets/us-states.geo.json', 'Assets/appicon_drizzle_1024.png']
+    branches: ['**']
+    paths:
+      - 'android/**'
+      - 'Assets/radar-map.html'
+      - 'Assets/us-states.geo.json'
+      - 'Assets/appicon_drizzle_1024.png'
+      - 'Assets/appicon_mrww.png'
+      - 'prototypes/direct-radar/**'
+      - '.github/workflows/android.yml'
   workflow_dispatch:
 
 jobs:
