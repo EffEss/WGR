@@ -29,7 +29,8 @@ jobs:
           java-version: 21
 
       # Copy shared assets into the Android project
-      - name: Sync shared assets
+      - name: Sync classic viewer assets
+        if: github.ref_name != 'mr-worldwide'
         run: |
           mkdir -p app/src/main/assets
           cp ../Assets/radar-map.html app/src/main/assets/
@@ -123,21 +124,27 @@ jobs:
             android/app/build/outputs/apk/release/Drizzle_v*.apk
             android/app/build/outputs/bundle/release/Drizzle_v*.aab
 
-      - name: Build installable MRWW test APK
+      - name: Build shrunk MRWW release APK
         if: github.ref_name == 'mr-worldwide'
         run: |
-          gradle assembleDebug --no-daemon
-          apk=app/build/outputs/apk/debug/app-debug.apk
+          gradle assembleRelease --no-daemon
+          apk=app/build/outputs/apk/release/app-release.apk
           aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
           "$aapt" dump badging "$apk" > mrww-badging.txt
           grep -F "package: name='com.drizzle.app'" mrww-badging.txt
           grep -F "application-label:'Drizzle'" mrww-badging.txt
-          unzip -Z1 "$apk" | grep -Fx 'assets/mrww.html'
-          mv "$apk" app/build/outputs/apk/debug/drizzle-mrww.apk
+          unzip -Z1 "$apk" > mrww-apk-files.txt
+          grep -Fx 'assets/mrww.html' mrww-apk-files.txt
+          if grep -Ex 'assets/(radar-map.html|us-states.geo.json)' mrww-apk-files.txt; then
+            echo "Classic viewer assets were included in the MRWW APK" >&2
+            exit 1
+          fi
+          cmp app/src/main/assets/mrww.html <(unzip -p "$apk" assets/mrww.html)
+          mv "$apk" app/build/outputs/apk/release/drizzle-mrww.apk
 
       - uses: actions/upload-artifact@v5
         if: github.ref_name == 'mr-worldwide'
         with:
           name: drizzle-mrww-android
-          path: android/app/build/outputs/apk/debug/drizzle-mrww.apk
+          path: android/app/build/outputs/apk/release/drizzle-mrww.apk
           if-no-files-found: error
