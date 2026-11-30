@@ -131,7 +131,7 @@ class MainActivity : ComponentActivity() {
         val bytes = try {
             val url = URL(remote ?: "")
             val hosts = setOf("sirocco.accuweather.com", "aviationweather.gov", "dss.imd.gov.in",
-                "geo.weather.gc.ca", "api-open.data.gov.sg", "dgs-backend-app-assets-production.s3.ap-southeast-1.amazonaws.com",
+                "www.jma.go.jp", "geo.weather.gc.ca", "api-open.data.gov.sg", "dgs-backend-app-assets-production.s3.ap-southeast-1.amazonaws.com",
                 "object-store.os-api.cci1.ecmwf.int", "s3.waw3-1.cloudferro.com", "noaa-mrms-pds.s3.amazonaws.com")
             require(url.protocol == "https" && url.host in hosts && url.port == -1 && url.userInfo == null)
             val connection = url.openConnection() as HttpURLConnection

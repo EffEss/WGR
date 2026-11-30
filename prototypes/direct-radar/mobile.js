@@ -13,7 +13,11 @@ const globeFetch=async(path,options)=>{
       if(source.includes('/ei/isae'))fallback=base+source.replace('/ei/isae','/ir/isa')+'.gif';
     }
   }else if(kind==='regional'){
-    if(path.startsWith('/regional/sg-image?'))url=decodeURIComponent(path.slice('/regional/sg-image?'.length));
+    const jma='https://www.jma.go.jp/bosai/jmatile/data/nowc/';
+    const tile=/^\/regional\/japan-tile\/(\d{14})\/(\d+\/\d+\/\d+)$/.exec(path);
+    if(action==='japan')url=jma+'targetTimes_N1.json';
+    else if(tile)url=jma+tile[1]+'/none/'+tile[1]+'/surf/hrpns/'+tile[2]+'.png';
+    else if(path.startsWith('/regional/sg-image?'))url=decodeURIComponent(path.slice('/regional/sg-image?'.length));
     else if(action==='singapore' && /^\d{4}-\d{2}-\d{2}$/.test(region))url=singapore+region;
     else if(action==='canada')url=canada+'&VERSION=1.3.0&REQUEST=GetCapabilities&layer=RADAR_1KM_RRAI';
     else if(action==='india')url=imd+'get_radar_mosaic_layers';

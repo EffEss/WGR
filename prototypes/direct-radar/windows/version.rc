@@ -1,6 +1,6 @@
 1 VERSIONINFO
-FILEVERSION 2,3,8,25
-PRODUCTVERSION 2,3,8,25
+FILEVERSION 2,3,8,26
+PRODUCTVERSION 2,3,8,26
 FILEFLAGSMASK 0x3fL
 FILEFLAGS 0x2L
 FILEOS 0x40004L
@@ -13,11 +13,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "Drizzle"
             VALUE "FileDescription", "Drizzle Worldwide"
-            VALUE "FileVersion", "2.3.8.25"
+            VALUE "FileVersion", "2.3.8.26"
             VALUE "InternalName", "drizzle-mrww"
             VALUE "OriginalFilename", "drizzle-mrww.exe"
             VALUE "ProductName", "Drizzle Worldwide"
-            VALUE "ProductVersion", "2.3.8.25"
+            VALUE "ProductVersion", "2.3.8.26"
         END
     END
     BLOCK "VarFileInfo"

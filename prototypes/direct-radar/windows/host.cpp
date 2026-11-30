@@ -2,6 +2,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <algorithm>
 #include <wininet.h>
 #include <compressapi.h>
 #include <shlwapi.h>
@@ -75,6 +76,16 @@ static int get(HINTERNET session,const wstring& url,std::vector<BYTE>& data){
 }
 // Only publisher paths constructed from a known product and a numeric UTC stamp.
 static wstring regionalUrl(const wstring& path){
+    const wstring jma=L"https://www.jma.go.jp/bosai/jmatile/data/nowc/";
+    if(path==L"/regional/japan")return jma+L"targetTimes_N1.json";
+    if(path.rfind(L"/regional/japan-tile/",0)==0){
+        const auto args=path.substr(21);
+        const auto sep=args.find(L'/');
+        if(sep!=14 || args.find_first_not_of(L"0123456789/")!=wstring::npos)return {};
+        const auto stamp=args.substr(0,sep),tile=args.substr(sep+1);
+        if(tile.empty() || tile.size()>12 || std::count(tile.begin(),tile.end(),L'/')!=2)return {};
+        return jma+stamp+L"/none/"+stamp+L"/surf/hrpns/"+tile+L".png";
+    }
     const wstring imd=L"https://dss.imd.gov.in/dwr_img/GIS/marine.php?action=";
     if(path==L"/regional/india")return imd+L"get_radar_mosaic_layers";
     const wstring canada=L"https://geo.weather.gc.ca/geomet?SERVICE=WMS";

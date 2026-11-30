@@ -74,7 +74,10 @@ async function globe() {
       }
       if(mode>5.5){
         vec2 uv;
-        if(mode>6.1){
+        if(mode>6.35){
+          float y=.5-log(tan(pi*.25+clamp(lat,-1.484,1.484)*.5))/(2.*pi);
+          uv=vec2(fract(.5+lon/(2.*pi))-grid.x,y-grid.y)/grid.zw;
+        }else if(mode>6.1){
           float phi=radians(grid.y), dl=lon-radians(grid.x);
           float q=clamp(sin(phi)*sin(lat)+cos(phi)*cos(lat)*cos(dl),-1.,1.);
           if(q<.99)discard;
@@ -272,7 +275,7 @@ async function globe() {
   }
   let overviewLines, detailedLines, detailedCountries, loadingGeography;
   let landCanvas, landKey='', landBounds=[0,0,0,0];
-  const positions={ca:[-94,52,5],sg:[103.97,1.35,20],world:[-49,42,.91],us:[-98,38,2.8],il:[-89,40,17],chi:[-87.65,41.88,44],la:[-91.8,30.9,15],
+  const positions={jp:[138,37,13],ca:[-94,52,5],sg:[103.97,1.35,20],world:[-49,42,.91],us:[-98,38,2.8],il:[-89,40,17],chi:[-87.65,41.88,44],la:[-91.8,30.9,15],
     ne:[-74,42.5,6.4],ny:[-75,42.7,16],eu:[11,51,3.6],
     asia:[104,39,2.2],india:[79,21,3.7],mide:[46,27,3.7],sam:[-64,-4,2.6],afr:[20,18,2.7],aus:[136,-28,3.2],
     gu:[144.8,13.4,16],hi:[-157,21,12],ak:[-151,63,6],cam:[-89.6,20.2,8],car:[-70,19,7]};
@@ -326,6 +329,8 @@ async function globe() {
   function desktopRegion(){
     if(!window.desktopFeeds)return '';
     if(indiaInView())return 'INDIA';
+    if(zoom>=5 && lat>=24 && lat<=47 && lon>=122 && lon<=147 &&
+       placeAt(detailedCountries || boundaries.countries,lon,lat)==='Japan')return 'JAPAN';
     if(zoom>=6 && lat>=-3 && lat<=6 && lon>=99.5 && lon<=108.5)return 'SINGAPORE';
     if(zoom>=2.15 && lat>=41 && lat<=72 && lon>=-141 && lon<=-52 &&
        placeAt(detailedCountries || boundaries.countries,lon,lat)==='Canada')return 'CANADA';
@@ -349,7 +354,7 @@ async function globe() {
     regionalChecked=Date.now();
     const job=desktopRegional.list(region,europeHistory).then(({frames,offline})=>{
       if(regionalJob!==job)return;
-      const enteringRegion=['EUROPE','CANADA','SINGAPORE'].includes(region) && !regionalTicks.length;
+      const enteringRegion=['EUROPE','CANADA','SINGAPORE','JAPAN'].includes(region) && !regionalTicks.length;
       regionalTicks=frames;
       if(enteringRegion){ticks=frames;index=frames.length-1;}regionalIssue=offline?'Offline · cached '+region+' radar':'';
     }).catch(()=>{
@@ -383,12 +388,34 @@ async function globe() {
     }).catch(error=>console.warn('IMD timeline',error));
   }
   window.receiveIndia=(key,payload)=>indiaImages.set(key,payload);
+  function japanFrame(frame){
+    const z=zoom>=48?8:zoom>=24?7:zoom>=12?6:5, n=2**z;
+    const x=Math.floor((lon+180)/360*n);
+    const y=Math.floor((.5-Math.log(Math.tan(Math.PI/4+lat*rad/2))/(2*Math.PI))*n);
+    const left=Math.max(0,x-2),top=Math.max(0,y-2),width=Math.min(5,n-left),height=Math.min(5,n-top);
+    return {...frame,key:[frame.key,z,left,top].join('-'),bounds:[left/n,top/n,width/n,height/n],tiles:{z,left,top,width,height}};
+  }
+  async function loadJapan(frame){
+    const {z,left,top,width,height}=frame.tiles;
+    const surface=new OffscreenCanvas(width*256,height*256),ctx=surface.getContext('2d');
+    const loads=[];
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++)
+      loads.push(desktopRegional.japanTile(frame.stamp,z,left+x,top+y).then(tile=>{
+        if(!tile)return;
+        ctx.drawImage(tile,x*256,y*256);tile.close();
+      }));
+    const results=await Promise.allSettled(loads);
+    if(results.some(r=>r.status==='rejected'))throw Error('Incomplete JMA radar frame');
+    return surface.transferToImageBitmap();
+  }
   function loadIndia(frame){
     if(!frame || frame.empty)return Promise.resolve(null);
+    if(frame.region==='JAPAN')frame=japanFrame(frame);
     if(!indiaDownloads.has(frame.key)){
       const job=(async()=>{
         let im,bounds=frame.bounds;
-        if(frame.endpoint){
+        if(frame.region==='JAPAN')im=await loadJapan(frame);
+        else if(frame.endpoint){
           const file=await desktopRegional.frame(frame.endpoint,frame.remote);
           im=await createImageBitmap(new Blob([file.bytes],{type:'image/png'}));
           if(frame.region==='CANADA' || frame.region==='SINGAPORE'){
@@ -787,7 +814,7 @@ async function globe() {
     drawGifs(false);
     if(displayedIndia){
       gl.uniform1f(u.phase,1);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-      gl.uniform1f(u.mode,displayedIndia.frame.region==='SINGAPORE'?6.25:6);gl.uniform4fv(u.grid,displayedIndia.frame.bounds);
+      gl.uniform1f(u.mode,displayedIndia.frame.region==='JAPAN'?6.4:displayedIndia.frame.region==='SINGAPORE'?6.25:6);gl.uniform4fv(u.grid,displayedIndia.frame.bounds);
       gl.bindTexture(gl.TEXTURE_2D,displayedIndia.t);gl.drawArrays(gl.TRIANGLES,0,3);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
@@ -871,7 +898,8 @@ async function globe() {
       ' · '+local(opera.grid.utc):'';
     document.body.classList.toggle('europe',Boolean(opera));
     const imageRegion=tick.india?.region;
-    const imageLabel=imageRegion==='CANADA'?'ECCC rain rate':imageRegion==='SINGAPORE'?'NEA rain intensity':'IMD CAPPI';
+    const imageLabel=imageRegion==='JAPAN'?'JMA precipitation analysis':imageRegion==='CANADA'?'ECCC rain rate':imageRegion==='SINGAPORE'?'NEA rain intensity':'IMD CAPPI';
+    $('japan-credit').hidden=imageRegion!=='JAPAN';
     $('canada-credit').hidden=imageRegion!=='CANADA';
     $('singapore-credit').hidden=imageRegion!=='SINGAPORE';
     $('legend').textContent=tick.india?imageLabel+' · observed radar':opera?'OPERA reflectivity':'NOAA / OPERA reflectivity';
@@ -915,7 +943,7 @@ async function globe() {
     })),loadIndia(tick.india).catch(()=>false)]);
     if(version!==revision)return;
     const failed=india===false || result.some(r=>r.status==='rejected');
-    if(failed && regionalTicks.length && (tick.india?.endpoint || tick.layers.some(f=>f.endpoint))){
+    if(failed && regionalTicks.length && (tick.india?.endpoint || tick.india?.region==='JAPAN' || tick.layers.some(f=>f.endpoint))){
       regionalIssue=desktopRegion()+' scan unavailable · using fallback imagery';
       regionalTicks=[];regionalChecked=Date.now();
       return refreshView();

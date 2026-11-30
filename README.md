@@ -28,6 +28,7 @@ The globe fetches observations for the region in view. The time slider normally 
 | United States | Sirocco Doppler mosaics progress from national to regional and state detail. NOAA MRMS supplies gridded reflectivity in supported areas including Alaska, Hawaii, Guam and the Caribbean. |
 | Europe | EUMETNET OPERA publishes a five-minute reflectivity composite. Zoom from the overview to the native 1 km grid, or select the two-hour history. |
 | Canada | ECCC GeoMet supplies six-minute observed rain-rate frames from its 1 km source composite. |
+| Japan | JMA observed-time precipitation analysis tiles, with detail selected by zoom. |
 | Singapore | NEA supplies five-minute observed rain-intensity images within 480 km of Singapore. |
 | India | IMD MERCYCLO supplies observed CAPPI mosaics at 1 km altitude. The clock shows the frames IMD has published and flags an older latest scan. |
 | Surface wind | Worldwide METAR station observations from the NOAA Aviation Weather Center bulk feed. Arrow coverage follows the available observations. |
@@ -65,6 +66,7 @@ Projection work is documented in the [world calibration notes](docs/world-map-ca
 - AccuWeather supplies the Sirocco radar mosaics and satellite imagery. Drizzle is an independent viewer. [AccuWeather terms of use](https://www.accuweather.com/en/legal)
 - EUMETNET provides the OPERA composites under CC BY 4.0. Drizzle decodes, projects, and colors the reflectivity grid. [Open Radar Data](https://eumetnet.github.io/openradardata-documentation/) · [License](https://creativecommons.org/licenses/by/4.0/)
 - Environment and Climate Change Canada supplies the Canadian rain-rate imagery. [ECCC GeoMet radar](https://eccc-msc.github.io/open-data/msc-data/obs_radar/readme_radar_geomet_en/)
+- The Japan Meteorological Agency supplies the Japan precipitation analysis. Drizzle stitches and reprojects the published analysis tiles and uses observed timestamps. [JMA viewer](https://www.jma.go.jp/bosai/nowc/) · [JMA terms](https://www.jma.go.jp/jma/en/copyright.html)
 - Singapore's National Environment Agency supplies the regional radar images. [Singapore government open data](https://data.gov.sg/)
 - India Meteorological Department supplies the CAPPI imagery. [MERCYCLO](https://dss.imd.gov.in/dwr_img/GIS/marine.php)
 - NOAA supplies MRMS reflectivity and the aviation surface observations. [MRMS](https://www.nssl.noaa.gov/projects/mrms/) · [Aviation Weather Center](https://aviationweather.gov/data/api/)

@@ -152,6 +152,15 @@ const desktopRegional=(()=>{
   }
   async function imageTimeline(region,now){
     const since=now-45*60000;
+    if(region==='JAPAN'){
+      const rows=await (await response('/regional/japan')).json();
+      return rows.filter(r=>r.basetime===r.validtime && /^\d{14}$/.test(r.basetime) &&
+        r.elements?.includes('hrpns') && Date.parse(iso(r.basetime))>=since && Date.parse(iso(r.basetime))<=now+120000)
+        .sort((a,b)=>a.basetime.localeCompare(b.basetime)).map(r=>{
+          const time=iso(r.basetime);
+          return {time,india:{time,key:'JAPAN-'+r.basetime,region,stamp:r.basetime},layers:[]};
+        });
+    }
     if(region==='CANADA'){
       const xml=new DOMParser().parseFromString(await (await response('/regional/canada')).text(),'text/xml');
       const layer=[...xml.getElementsByTagName('Layer')].find(n=>
@@ -200,7 +209,7 @@ const desktopRegional=(()=>{
     if(prev && now-prev.checked<60000)return prev;
     if(inflight.has(cacheKey))return inflight.get(cacheKey);
     const job=(async()=>{
-      if(region==='CANADA' || region==='SINGAPORE'){
+      if(['CANADA','SINGAPORE','JAPAN'].includes(region)){
         const frames=await imageTimeline(region,now);
         if(!frames.length)throw Error('No recent '+region+' observations');
         return recordCatalog(cacheKey,now,frames);
@@ -249,7 +258,8 @@ const desktopRegional=(()=>{
       if(!saved)throw error;
       const frames=[];
       for(const tick of await saved.json()){
-        if(await store.match(tick.india?.endpoint || tick.layers[0].endpoint))frames.push(tick);
+        const endpoint=tick.india?.endpoint || tick.layers[0]?.endpoint;
+        if(endpoint && await store.match(endpoint))frames.push(tick);
       }
       if(!frames.length)throw error;
       const result={checked:now,frames,offline:true};cache.set(cacheKey,result);return result;
@@ -285,5 +295,12 @@ const desktopRegional=(()=>{
     }
     return (await jobs.get(g.id))[step];
   }
-  return {list,grid,frame,remember};
+  async function japanTile(stamp,z,x,y){
+    const path='/regional/japan-tile/'+stamp+'/'+z+'/'+x+'/'+y;
+    const r=await fetch(path,{cache:'no-store'});
+    if(r.status===404)return null;
+    if(!r.ok)throw Error('JMA radar tile unavailable');
+    return createImageBitmap(new Blob([await r.arrayBuffer()],{type:'image/png'}));
+  }
+  return {list,grid,frame,remember,japanTile};
 })();
