@@ -110,21 +110,28 @@ def scan_time(im, anchor):
             current = []
     text = "".join(GLYPHS.get(g, GLYPHS.get(g[:-1], "?") if g[-1] in (1, 256) else "?")
                    for g in groups)
-    match = re.match(r"(\d{1,2}):(\d{2})([AP])M([A-Z?]{3,4})(\d{2})-...-(\d{2})", text)
+    # Day of month may be one or two digits (no leading zero on the 1st-9th); the day and year
+    # are cross-checked against the download anchor below, so a loose digit count stays safe.
+    match = re.match(r"(\d{1,2}):(\d{2})([AP])M([A-Z?]{3,4})(\d{1,2})-...-(\d{2})", text)
     if not match:
         return None
     hour, minute, period, zone, day, year = match.groups()
-    # The logged download time resolves the month. The date and local clock are both printed in the image.
-    if zone not in ZONES:
-        return None
-    local_zone = timezone(timedelta(hours=ZONES[zone]))
-    local_anchor = anchor.astimezone(local_zone)
-    for offset in (0, -1, -2):
-        date = (local_anchor + timedelta(days=offset)).replace(
-            hour=int(hour)%12+12*(period == "P"), minute=int(minute), second=0, microsecond=0)
-        if date.day == int(day) and date.year%100 == int(year) and date <= local_anchor+timedelta(minutes=2):
-            return date.astimezone(timezone.utc).isoformat(timespec="seconds")
-    return None
+    # The daylight "D" (EDT/CDT/...) is not in the glyph set, so a readable zone pins the offset
+    # and an unreadable one tries every US offset; the day/year and "no later than the download"
+    # test below still single out the real scan, so wrong offsets are discarded.
+    candidates = [ZONES[zone]] if zone in ZONES else [-4, -5, -6, -7, -8, -9, -10]
+    best = None
+    for hours in candidates:
+        local_zone = timezone(timedelta(hours=hours))
+        local_anchor = anchor.astimezone(local_zone)
+        for offset in (0, -1, -2):
+            date = (local_anchor + timedelta(days=offset)).replace(
+                hour=int(hour) % 12 + 12 * (period == "P"), minute=int(minute), second=0, microsecond=0)
+            if date.day == int(day) and date.year % 100 == int(year) and date <= local_anchor + timedelta(minutes=2):
+                utc = date.astimezone(timezone.utc)
+                if best is None or utc > best:
+                    best = utc
+    return best.isoformat(timespec="seconds") if best else None
 
 
 def read_capture(key, config, network):

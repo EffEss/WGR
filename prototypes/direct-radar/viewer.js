@@ -326,6 +326,10 @@ async function globe() {
   const indiaInView=()=>lat>=6 && lat<=36 && lon>=67 && lon<=98 && zoom>=2.15;
   let indiaTicks=[], indiaManifest;
   let regionalKey='',regionalTicks=[],regionalJob=null,regionalChecked=0,regionalIssue='';
+  // Only the phone build inlines mobile.js (decodeMobileGif); desktop and the browser
+  // preview do not. Phones can't decode the giant native CONUS grid smoothly, so they
+  // ride the lighter Sirocco level-of-detail pyramid and cap concurrent feed downloads.
+  const mobile=typeof decodeMobileGif==='function';
   function desktopRegion(){
     if(!window.desktopFeeds)return '';
     if(indiaInView())return 'INDIA';
@@ -341,7 +345,8 @@ async function globe() {
     if(lat>=15 && lat<=26 && east>=196 && east<=209)return 'HAWAII';
     if(lat>=9 && lat<=18 && east>=140 && east<=150)return 'GUAM';
     if(lat>=50 && lat<=72 && east>=184 && east<=234)return 'ALASKA';
-    if(lat>=20 && lat<=55 && east>=230 && east<=300 &&
+    // Phones stay on the lightweight Sirocco US pyramid instead of the 24.5M-cell MRMS grid.
+    if(lat>=20 && lat<=55 && east>=230 && east<=300 && !mobile &&
        !gifSelection.some(f=>catalog[f.key].mode>3 && gifTextures.has(f.key)))return 'CONUS';
     return '';
   }
@@ -578,14 +583,30 @@ async function globe() {
     gifJobs.set(key,job);
     return job;
   }
+  // allSettled with a worker-pool cap. Phones throttle to two parallel feed fetches so a
+  // zoom that pulls several Sirocco GIFs at once doesn't trip the CDN's rate limiting.
+  async function settledPool(items,limit,task){
+    const results=new Array(items.length);
+    let next=0;
+    async function worker(){
+      while(next<items.length){
+        const i=next++;
+        try{results[i]={status:'fulfilled',value:await task(items[i])};}
+        catch(reason){results[i]={status:'rejected',reason};}
+      }
+    }
+    await Promise.all(Array.from({length:Math.max(1,Math.min(limit,items.length))},worker));
+    return results;
+  }
   async function refreshSirocco(keys=gifSelection.map(f=>f.key)){
     if(!window.ImageDecoder && typeof decodeMobileGif!=='function')return;
     const interval=window.desktopFeeds?295000:55000;
     const available=[...new Set(keys)].filter(key=>catalog[key] && Date.now()-(liveChecks.get(key)||0)>=interval);
     if(!available.length)return;
+    // Reserve every target up front so overlapping refreshes don't re-queue the same feed.
+    available.forEach(key=>liveChecks.set(key,Date.now()));
     const origin=location.protocol==='file:'?'http://127.0.0.1:8776':'';
-    const loaded=await Promise.allSettled(available.map(async key=>{
-      liveChecks.set(key,Date.now());
+    const loaded=await settledPool(available,mobile?2:available.length,async key=>{
       if(window.desktopFeeds){
         try{
           const next=await desktopFeeds.radar(key,catalog[key],decodeGif,t=>gl.deleteTexture(t));
@@ -613,7 +634,7 @@ async function globe() {
       cacheGif(key,frames);
       catalog[key]=next.metadata;
       return true;
-    }));
+    });
     if(loaded.some(r=>r.status==='fulfilled' && r.value))await timeline(true);
     else if(loaded.some(r=>r.status==='fulfilled') && displayedTick)updateStatus('');
   }

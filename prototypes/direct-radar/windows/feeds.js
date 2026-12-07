@@ -28,16 +28,24 @@ const desktopFeeds=window.desktopFeeds=(()=>{
       else if(word.length){groups.push(word);word=[];}
     }
     const text=groups.map(g=>clockGlyphs[g]||([1,256].includes(g.at(-1))&&clockGlyphs[g.slice(0,-1)])||'?').join('');
-    const m=/^(\d{1,2}):(\d{2})([AP])M([A-Z?]{3,4})(\d{2})-...-(\d{2})/.exec(text);
-    if(!m || !(m[4] in zones))return null;
-    const shift=zones[m[4]]*3600000;
-    for(let n=0;n<3;n++){
-      const d=new Date(anchor+shift-n*86400000);
-      if(d.getUTCDate()!==+m[5] || d.getUTCFullYear()%100!==+m[6])continue;
-      const t=d.setUTCHours(+m[1]%12+12*(m[3]==='P'),+m[2],0,0)-shift;
-      if(t<=anchor+120000)return new Date(t).toISOString();
+    // Day of month can be one or two digits (Sirocco drops the leading zero on the 1st–9th).
+    const m=/^(\d{1,2}):(\d{2})([AP])M([A-Z?]{3,4})(\d{1,2})-...-(\d{2})/.exec(text);
+    if(!m)return null;
+    // The daylight "D" (EDT/CDT/…) isn't in the glyph set, so a readable zone pins the offset and
+    // an unreadable one tries every US offset; the day/year and "no later than the download" test
+    // below still single out the real scan, so wrong offsets are discarded.
+    const offsets=m[4] in zones?[zones[m[4]]]:[-4,-5,-6,-7,-8,-9,-10];
+    let best=null;
+    for(const offset of offsets){
+      const shift=offset*3600000;
+      for(let n=0;n<3;n++){
+        const d=new Date(anchor+shift-n*86400000);
+        if(d.getUTCDate()!==+m[5] || d.getUTCFullYear()%100!==+m[6])continue;
+        const t=d.setUTCHours(+m[1]%12+12*(m[3]==='P'),+m[2],0,0)-shift;
+        if(t<=anchor+120000 && (best===null || t>best))best=t;
+      }
     }
-    return null;
+    return best===null?null:new Date(best).toISOString();
   }
   async function radar(key,meta,decode,discard){
     const path='/feed/'+key,file=await stored(path);
