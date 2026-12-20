@@ -33,7 +33,7 @@ jobs:
             const picker=document.getElementById('region');
             picker.value='chi';
             picker.dispatchEvent(new Event('change',{bubbles:true}));
-          },60000);
+          },34000);
           </script>
           EOF
       - name: Compile the Duo candidate
@@ -65,10 +65,10 @@ jobs:
           xcrun simctl help 2>&1 | grep -Ei 'fold|hinge|pose' || true
           sleep 15
           xcrun simctl io "$id" screenshot --display=1 build/outer-early.png
-          sleep 28
+          sleep 10
           xcrun simctl io "$id" screenshot --display=1 build/outer.png
           kill -0 "${launch##* }" || { xcrun simctl spawn "$id" log show --last 35s --style compact --predicate 'process == "iDrizzle"' | tail -n 25; exit 1; }
-          sleep 48
+          sleep 36
           xcrun simctl io "$id" screenshot --display=1 build/outer-chicago.png
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -85,17 +85,39 @@ jobs:
           npm install --no-audit --no-fund --ignore-scripts "./$tarball"
           helper="$PWD/node_modules/.bin/agent-device"
           cd "$GITHUB_WORKSPACE"
-          # simctl captures both displays. The test CLI selects the simulated hinge pose.
+          # A dedicated, CI-only helper drives the hinge without restarting the running app.
+          hinge="$RUNNER_TEMP/hinge/fold-helper"
+          xcrun --sdk iphonesimulator clang -mios-simulator-version-min=15.0 -fobjc-arc \
+            -framework Foundation -framework IOKit "$RUNNER_TEMP/hinge/node_modules/agent-device/apple/fold-helper/Fold.m" \
+            -o "$hinge" || echo "Falling back to the full simulator CLI"
+          echo "hinge=$hinge" >> "$GITHUB_ENV"
           pose() {
-            "$helper" fold "$1" --platform ios --udid "$id"
-            sleep 5
+            if ! xcrun simctl spawn "$id" "$hinge" set "$1"; then
+              "$helper" open com.idrizzle.app --platform ios --udid "$id" --no-snapshot
+              "$helper" fold "$1" --platform ios --udid "$id"
+            fi
+            sleep 6
           }
           pose open
           sleep 8
           xcrun simctl io "$id" screenshot --display=3 build/inner.png
           kill -0 "$pid"
+          xcrun simctl spawn "$id" "$hinge" hinge || true
+          sleep 6
+          xcrun simctl io "$id" screenshot --display=3 build/inner-2.png
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: drizzle-duo-inner
+          path: build/inner*.png
+      - name: Rotate and close the same app
+        run: |
+          set -euo pipefail
+          pose() {
+            xcrun simctl spawn "$id" "$hinge" set "$1"
+            sleep 7
+          }
           rotate() {
-            if "$helper" orientation "$1" --platform ios --udid "$id" --timeout 45000; then
+            if xcrun simctl spawn "$id" "$hinge" rotate "$1"; then
               sleep 3
               xcrun simctl io "$id" screenshot --display="$2" "build/$3.png"
             fi
