@@ -28,6 +28,7 @@ function globeAnnotations(loadScript, unzip, repaint) {
   }
   function setWind(on){
     enabled=on;toggle.setAttribute('aria-pressed',String(enabled));note.hidden=!enabled;
+    document.getElementById('wind-help').hidden=!enabled;
     if(!enabled){scale.hidden=true;arrows.clear();fading=false;}
     if(enabled && !windJob && Date.now()-checked>=60000)loadWind();
     revision++;repaint();

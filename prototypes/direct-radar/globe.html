@@ -1,78 +1,102 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Drizzle · Observed reflectivity</title><link rel="icon" href="data:,">
+<title>Drizzle</title><link rel="icon" href="data:,">
 <style>
-:root{color-scheme:dark;background:#0b1118;color:#e1eeee;font:14px system-ui}
-*{box-sizing:border-box}body{margin:0}canvas{display:block;width:100vw;height:100dvh;touch-action:none;cursor:grab}
-canvas:active{cursor:grabbing}header,footer{position:fixed;left:12px;max-width:calc(100% - 24px);background:#111c24f5;border:1px solid #50616b;padding:8px 12px}
-header{top:12px}footer{bottom:12px;font-size:12px}small{display:block;color:#bed1d6;margin-top:5px}
-button,select{font:inherit;background:#22333e;border:1px solid #526671;color:inherit;padding:4px 8px;cursor:pointer}
-input{vertical-align:middle;max-width:23vw;accent-color:#82c7ca}a{color:#b6dee4}
+:root{color-scheme:dark;background:#0d1015;color:#e2e3eb;font:12px "Segoe UI",system-ui,sans-serif;--gap:8px;--bar:27px}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+header,footer,dialog,#place{background:#1c1d2a;border:1px solid #30313f;border-radius:7px}
+header,footer{margin:var(--gap);padding:5px 8px}
+header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin-bottom:0}
+#view{color:#ced0da;text-align:center;font-weight:500}
+.tools,.playback,.row,.picker,button{display:flex;align-items:center;gap:5px}
+.tools{justify-self:end}
+button,select{font:600 12px "Segoe UI",system-ui,sans-serif;color:inherit;border:0;background:#2c2d3c;border-radius:4px;height:var(--bar);padding:0 9px;cursor:pointer;white-space:nowrap;justify-content:center}
+button:hover,select:hover{background:#383a4b}
+button[aria-pressed=true]{background:#28404e;color:#b5edfa}
+:focus-visible{outline:2px solid #9dd9f5;outline-offset:1px}
+.picker{position:relative;justify-self:start;max-width:100%;min-width:0}
+.picker svg,.picker::after{position:absolute;pointer-events:none}
+.picker svg{left:8px;color:#94daeb}
+.picker::after{content:"";width:5px;height:5px;border:solid #b7bbc9;border-width:0 1.5px 1.5px 0;right:10px;transform:translateY(-1px) rotate(45deg)}
+select{appearance:none;padding:0 24px 0 27px;min-width:0;width:100%;text-overflow:ellipsis}
+option{background:#252633}
+main{position:relative}
+main canvas{display:block;width:100%;height:100%;position:absolute;inset:0;touch-action:none;cursor:grab}
+main canvas:active{cursor:grabbing}
+#annotations{pointer-events:none}
+#place{position:fixed;top:0;left:0;pointer-events:none;padding:4px 8px;white-space:nowrap}
+footer{text-align:center;margin-top:0;font-variant-numeric:tabular-nums}
+.playback{max-width:610px;margin:auto;gap:12px}
+#play{min-width:56px}
+#stamp{white-space:nowrap;font-weight:600}
+#time{appearance:none;flex:1;min-width:32px;cursor:pointer;margin:0;height:var(--bar);background:linear-gradient(to right,#86cce1 var(--progress,0%),#494c60 var(--progress,0%)) center/100% 3px no-repeat}
+#time::-webkit-slider-thumb{appearance:none;width:11px;height:11px;border-radius:50%;background:#c0e5f3}
+#time::-moz-range-thumb{width:11px;height:11px;border-radius:50%;background:#c0e5f3;border:0}
+.meta{font-size:11px;line-height:16px;margin-top:2px;color:#afb2c2}
+.meta span+span:not(:empty)::before{content:" · ";color:#85889b}
+#brief.warning{color:#f1c188}
+[hidden]{display:none}
+dialog{color:inherit;max-width:min(390px,calc(100% - 24px));max-height:88vh;padding:14px;line-height:1.5}
+dialog::backdrop{background:#05071099}
+.row{justify-content:space-between}
+dialog p{margin:10px 0}
+dialog hr{border:0;border-top:1px solid #38394a;margin:12px 0}
+dialog small{color:#b5b8c8;font-size:11px;display:block}
+a{color:#acdcef}
 #scale{display:inline-block;width:95px;height:7px;background:linear-gradient(to right,#467fa5,#49b669,#f4cd4e,#eb842f,#df3f3a,#bf68bf)}
 body.europe #scale{background:linear-gradient(to right,#0a82c8,#05cdaa,#8ce614,#f0f014,#ffcd14,#ff503c,#fa78ff)}
-#place{position:fixed;top:0;left:0;pointer-events:none;background:#10202cf5;color:#d6faff;border:1px solid #638d97;padding:4px 8px;font-size:12px;white-space:nowrap}
-header,footer,#place,button,select,option,input{border-radius:0}
-button:hover,select:hover{border-color:#9cbec6}
-button[aria-pressed=true]{background:#1c424b;color:#bcf7f5;border-color:#6eb8bc}
-:focus-visible{outline:2px solid #acd9df;outline-offset:2px}
-input[type=range]{appearance:none;height:4px;background:#6a8088;cursor:pointer}
-input[type=range]::-webkit-slider-thumb{appearance:none;width:9px;height:15px;background:#b4e1e1;border-radius:0}
-input[type=range]::-moz-range-thumb{width:9px;height:15px;background:#b4e1e1;border:0;border-radius:0}
-@supports (appearance:base-select){select,::picker(select){appearance:base-select}
-select{display:inline-flex;align-items:center;justify-content:space-between;gap:8px}
-select::picker-icon{flex:none;margin-inline-start:auto}
-::picker(select){background:#17252e;color:#e1eeee;border:1px solid #526671;border-radius:0}option:checked{background:#314b56}}
-#wind-note{white-space:nowrap}
-#wind-scale:not([hidden]){display:inline-flex;vertical-align:middle;gap:3px}
-footer{line-height:1.4}
-.wind-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.wind-row:has(#wind-note:not([hidden])){margin-top:4px}
-#wind-scale span{display:grid;justify-items:center;font-variant-numeric:tabular-nums;line-height:1.15}
-#wind-scale canvas{width:32px;height:12px;cursor:inherit}
-#annotations{position:fixed;inset:0;pointer-events:none}
-
-.toolbar,.playback,.tools{display:contents}
-#stamp{white-space:nowrap;font-variant-numeric:tabular-nums}
-@media (max-width:600px) and (orientation:portrait){
-  header,footer{left:8px;right:8px;max-width:none;padding:6px 8px}
-  header{top:8px}footer{bottom:8px}
-  .toolbar,.playback,.tools{display:flex;align-items:center;gap:5px;min-width:0}
-  .toolbar{flex-wrap:wrap}
-  .toolbar>strong{display:none}
-  .playback{margin-top:5px}
-  .toolbar button,.toolbar select{min-height:40px;padding:4px 7px;white-space:nowrap}
-  .toolbar select{flex:1;min-width:0;text-overflow:ellipsis;overflow:hidden;line-height:20px}
-  .playback #play{min-height:40px;min-width:3.9em}
-  .playback #time{flex:1;min-width:24px;width:0;max-width:none;margin:0 3px;height:40px;
-    background:linear-gradient(#6a8088,#6a8088) center/100% 4px no-repeat}
-  #stamp{font-size:13px}
-  #status{font-size:11px;line-height:1.25;overflow-wrap:anywhere}
-  .wind-row{gap:3px}
-  #wind-scale canvas{width:min(7vw,28px)}
+#wind-scale:not([hidden]){display:flex;justify-content:space-between;margin-top:4px}
+#wind-scale span{display:grid;justify-items:center;font-variant-numeric:tabular-nums}
+#wind-scale canvas{width:min(8vw,32px);height:12px}
+@media(pointer:coarse){:root{--bar:40px}.keyboard-hint{display:none}#time::-webkit-slider-thumb{width:16px;height:16px}}
+@media(max-width:580px){
+ :root{--gap:6px}
+ header{grid-template-columns:minmax(0,auto) 1fr auto;padding:4px;gap:4px}
+ button{padding:0 7px}
+ #view{font-size:11px;line-height:13px}
+ .playback{gap:9px}
+ .meta{font-size:10.5px}
 }
-.keyboard-hint+#ir-note::before{content:' · '}
-@media (pointer:coarse){.keyboard-hint,.keyboard-hint+#ir-note::before{display:none}}
+@media(max-width:370px){.picker svg{display:none}select{padding-left:6px}.tools{gap:3px}.picker{max-width:108px}}
+@media(max-height:460px){:root{--bar:30px;--gap:4px}header,footer{padding:3px 6px}.meta{margin:0}}
 </style>
-<canvas tabindex="0" aria-label="Radar globe. Drag to rotate, click or scroll to zoom, or select a region. Arrow keys rotate."></canvas>
-<canvas id="annotations" aria-hidden="true"></canvas><div id="place" role="tooltip" hidden></div>
-<header><div class="toolbar"><strong>Radar</strong> <select id="region" aria-label="Focus region">
+<header>
+<label class="picker"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="8" cy="8" r="7"/><ellipse cx="8" cy="8" rx="3.2" ry="7"/><path d="M1 8h14"/></svg>
+<select id="region" aria-label="Focus region">
 <option value="world">World</option><option value="us">United States</option><option value="ca">Canada</option><option value="il">Illinois</option><option value="chi">Chicago</option>
 <option value="la">Louisiana</option><option value="ne">Northeast US</option><option value="ny">New York</option>
 <option value="eu">Europe</option><option value="asia">Asia</option><option value="jp">Japan</option><option value="sg">Singapore</option><option value="india">India</option><option value="mide">Middle East</option><option value="sam">South America</option>
 <option value="afr">Africa</option><option value="aus">Australia</option><option value="cam">Central America</option><option value="car">Caribbean</option>
-<option value="ak">Alaska</option><option value="hi">Hawaii</option><option value="gu">Guam</option></select>
-<div class="tools"><button id="history" hidden aria-pressed="false">2h Europe</button>
-<button id="tour" aria-pressed="false">Chicago tour</button>
-<button id="wind" aria-pressed="true">Wind</button></div></div>
+<option value="ak">Alaska</option><option value="hi">Hawaii</option><option value="gu">Guam</option></select></label>
+<span id="view">Drizzle</span>
+<div class="tools"><button id="wind" aria-pressed="true"><svg width="15" height="15" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" aria-hidden="true"><path d="M2 5h6a2 2 0 1 0-2-2M1 8h12a2 2 0 1 0-2-2M3 11h6a2 2 0 1 1-2 2"/></svg>Wind</button>
+<button id="info" aria-haspopup="dialog">Info</button></div>
+</header>
+<main><canvas tabindex="0" aria-label="Radar globe. Drag to rotate, click or scroll to zoom, or select a region. Arrow keys rotate."></canvas>
+<canvas id="annotations" aria-hidden="true"></canvas></main><div id="place" role="tooltip" hidden></div>
+<footer>
 <div class="playback"><button id="play">Pause</button>
-<input id="time" type="range" min="0" value="0" aria-label="Radar time" title="Scrub radar time">
+<input id="time" type="range" min="0" max="0" value="0" aria-label="Radar time">
 <time id="stamp"></time></div>
-<small id="status">Reading the observation cache…</small></header>
-<footer><span id="legend">NOAA / OPERA reflectivity</span><span id="scale-row"> · <span id="scale-min">0</span> <span id="scale"></span> <span id="scale-max">65+</span> dBZ</span><br>
-<a href="https://www.accuweather.com/">AccuWeather Sirocco</a> ·
+<div class="meta"><span id="brief">Loading weather…</span><span id="bytes" title="Weather images and wind reports downloaded this session, excluding local cache reads"></span></div>
+</footer>
+<dialog id="details" aria-labelledby="details-title">
+<div class="row"><strong id="details-title">Weather details</strong><button id="close">Done</button></div>
+<p id="status">Loading weather…</p>
+<div class="tools"><button id="history" hidden aria-pressed="false">2h Europe</button><button id="tour" aria-pressed="false">Chicago tour</button></div>
+<hr>
+<span id="legend">NOAA / OPERA reflectivity</span><span id="scale-row"> · <span id="scale-min">0</span> <span id="scale"></span> <span id="scale-max">65+</span> dBZ</span>
+<div id="ir-note" hidden>Satellite infrared shows cloud temperatures, not surface rain.</div>
+<p id="wind-note" title="Station reports fade between 20 and 75 minutes old."></p><div id="wind-scale" hidden></div>
+<small id="wind-help">Arrows point downwind. Wind is estimated from stations within 120 km. Gaps mean no recent nearby reports.</small>
+<p class="keyboard-hint">Shift + scroll to scrub through scans.</p>
+<hr>
+<small><a href="https://www.accuweather.com/">AccuWeather Sirocco</a> ·
 <a href="https://www.nssl.noaa.gov/projects/mrms/">NOAA MRMS</a> ·
 <a href="https://www.eumetnet.eu/observations/weather-radar-network/">EUMETNET OPERA</a>
 (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) ·
-<a href="https://www.naturalearthdata.com/">Natural Earth</a><span id="japan-credit" hidden> · <a href="https://www.jma.go.jp/bosai/nowc/">JMA (reprojected)</a></span><span id="canada-credit" hidden> · <a href="https://geo.weather.gc.ca/">ECCC</a></span><span id="singapore-credit" hidden> · <a href="https://data.gov.sg/">Singapore NEA</a></span><span id="imd-credit" hidden> · <a href="https://dss.imd.gov.in/dwr_img/GIS/marine.php">IMD MERCYCLO</a></span> · <a href="https://github.com/EffEss/WGR/blob/master/docs/PRIVACY.md">Privacy</a><br><span class="keyboard-hint">Shift+scroll to scrub</span><span id="ir-note" hidden>Satellite IR shows cloud-top temperatures</span><div class="wind-row"><span id="wind-note" title="Surface wind estimated from stations within 120 km. Reports older than 20 minutes fade out by 75 minutes."></span><span id="wind-scale" hidden></span></div></footer>
+<a href="https://www.naturalearthdata.com/">Natural Earth</a><span id="japan-credit" hidden> · <a href="https://www.jma.go.jp/bosai/nowc/">JMA (reprojected)</a></span><span id="canada-credit" hidden> · <a href="https://geo.weather.gc.ca/">ECCC</a></span><span id="singapore-credit" hidden> · <a href="https://data.gov.sg/">Singapore NEA</a></span><span id="imd-credit" hidden> · <a href="https://dss.imd.gov.in/dwr_img/GIS/marine.php">IMD MERCYCLO</a></span> · <a href="https://github.com/EffEss/WGR/blob/master/docs/PRIVACY.md">Privacy</a></small>
+</dialog>
 <script src="geography.js"></script><script src="us-boundaries.js"></script><script src="country-boundaries.js"></script><script src="boundary-lines-overview.js"></script>
 <script src="imagery/catalog.js"></script><script src="weather-pixels.js"></script><script src="globe-labels.js"></script><script src="tz-lookup.js"></script><script src="viewer.js"></script></html>

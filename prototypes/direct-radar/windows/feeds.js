@@ -1,4 +1,14 @@
 // Windows transport returns original feed bytes through the app's private WebView origin.
+// Count actual weather payloads for this viewer session, never cached reads,
+// catalog lookups, uncompressed textures, or repeat playback of the same frames.
+let downloaded=0;
+async function readWeather(response){
+  const bytes=new Uint8Array(await response.arrayBuffer());
+  downloaded+=bytes.byteLength;
+  document.getElementById('bytes').textContent=(downloaded<1048576?
+    Math.ceil(downloaded/1024)+' KB':(downloaded/1048576).toFixed(1)+' MB')+' downloaded';
+  return bytes;
+}
 const desktopFeeds=window.desktopFeeds=(()=>{
   const zones={EST:-5,EDT:-4,CST:-6,CDT:-5,MST:-7,MDT:-6,PST:-8,PDT:-7,AKST:-9,HST:-10};
   async function stored(path) {
@@ -6,7 +16,7 @@ const desktopFeeds=window.desktopFeeds=(()=>{
     try {
       const response=await fetch(path,{cache:'no-store'});
       if(!response.ok)throw Error(response.statusText);
-      return {bytes:new Uint8Array(await response.arrayBuffer()),anchor:Date.now(),cache,live:true};
+      return {bytes:await readWeather(response),anchor:Date.now(),cache,live:true};
     } catch(error) {
       const response=await cache?.match(path);
       if(!response)throw error;

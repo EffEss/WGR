@@ -63,15 +63,16 @@ jobs:
           grep -F "package: name='com.drizzle.app'" badging.txt
           grep -F "application-label:'Drizzle'" badging.txt
           grep -F "targetSdkVersion:'37'" badging.txt
-          "$tools/apksigner" verify --print-certs "$apk" > apk-signature.txt
+          "$tools/apksigner" verify --print-certs-pem "$apk" > apk-signature.txt
           jarsigner -verify "$aab" > bundle-signature.txt
           grep -F 'jar verified.' bundle-signature.txt
-          keytool -printcert -jarfile "$aab" > bundle-cert.txt
-          signer=$(awk '/Signer #1 certificate SHA-256 digest:/ {print $NF; exit}' apk-signature.txt)
-          test -n "$signer"
-          tr -d ':' < bundle-cert.txt | grep -Fi "$signer"
+          keytool -printcert -rfc -jarfile "$aab" > bundle-cert.txt
+          openssl x509 -in apk-signature.txt -outform DER -out apk.der
+          openssl x509 -in bundle-cert.txt -outform DER -out bundle.der
+          cmp apk.der bundle.der
+          openssl x509 -in apk-signature.txt -noout -fingerprint -sha256
           if [ "$GITHUB_REF" = refs/heads/master ]; then
-            if grep -qi 'Android Debug' apk-signature.txt; then exit 1; fi
+            if openssl x509 -in apk-signature.txt -noout -subject | grep -qi 'Android Debug'; then exit 1; fi
           fi
           python3 verify.py "$apk" "$aab" | tee -a "$GITHUB_STEP_SUMMARY"
           version=$(awk -F'"' '/versionName = / { print $2; exit }' app/build.gradle.kts)

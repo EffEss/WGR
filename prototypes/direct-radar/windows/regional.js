@@ -137,7 +137,7 @@ const desktopRegional=(()=>{
       if(!path.includes('/EUROPE'))throw e;
       r=await response(path.includes('/EUROPE2/')?path.replace('/EUROPE2/','/EUROPE/'):path.replace('/EUROPE/','/EUROPE2/'));
     }
-    return {bytes:new Uint8Array(await r.arrayBuffer()),hit:false};
+    return {bytes:await readWeather(r),hit:false};
   }
   function remember(path,file){
     if(file.hit)return;
@@ -316,7 +316,7 @@ const desktopRegional=(()=>{
     const r=await fetch(path,{cache:'no-store'});
     if(r.status===404)return null;
     if(!r.ok)throw Error('JMA radar tile unavailable');
-    return createImageBitmap(new Blob([await r.arrayBuffer()],{type:'image/png'}));
+    return createImageBitmap(new Blob([await readWeather(r)],{type:'image/png'}));
   }
   return {list,grid,frame,remember,japanTile};
 })();

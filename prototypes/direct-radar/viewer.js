@@ -1,5 +1,12 @@
 async function globe() {
   const $=id=>document.getElementById(id), canvas=document.querySelector('canvas');
+  const details=$('details');
+  $('info').onclick=()=>details.showModal();
+  $('close').onclick=()=>details.close();
+  details.onclick=e=>{
+    const box=details.getBoundingClientRect();
+    if(e.clientX<box.left || e.clientX>box.right || e.clientY<box.top || e.clientY>box.bottom)details.close();
+  };
   const gl=canvas.getContext('webgl',{alpha:false,depth:false,antialias:false});
   if(!gl) throw Error('WebGL is unavailable');
   const program=gl.createProgram();
@@ -988,6 +995,8 @@ async function globe() {
     const range=firstDate===lastDate?firstDate+' · '+(displayClock.formatRange?.(first,last) || local(first)+'–'+local(last)):
       firstDate+' '+local(first)+'–'+lastDate+' '+local(last);
     $('time').value=index;
+    $('time').style.setProperty('--progress',100*index/Math.max(1,ticks.length-1)+'%');
+    $('time').setAttribute('aria-valuetext',local(tick.time));
     $('stamp').textContent=local(tick.time);
     $('stamp').dateTime=tick.time;
     $('stamp').title=displayClock.resolvedOptions().timeZone+' · '+new Date(tick.time).toISOString();
@@ -1025,9 +1034,25 @@ async function globe() {
     $('scale-max').textContent=opera?'54+':'65+';
     const published=regionalTicks.at(-1)?.time;
     const age=published?Math.floor((Date.now()-Date.parse(published))/60000):0;
+    const label=f=>catalog[f.key].name || sourceLabels[f.key] || f.key;
+    const cached=sirocco && window.desktopFeeds && Date.now()-lastLiveContact>=420000;
+    const area={JAPAN:'Japan',CANADA:'Canada',SINGAPORE:'Singapore',CONUS:'USA',CARIB:'Caribbean',GUAM:'Guam',HAWAII:'Hawaii',ALASKA:'Alaska'};
+    const grid=layers.at(-1)?.grid.region;
+    const ground=tick.india?(area[imageRegion] || 'India'):opera?'Europe':grid?(area[grid] || grid):radar?label(radar):'';
+    const mixed=ground && satellite && zoom<1.55;
+    $('view').textContent=mixed?'Radar + satellite':ground?ground+' radar':
+      satellite?label(satellite)+' satellite':'No coverage';
+    const span=Math.round((last-first)/60000);
+    const summary=ground?(span?span+' min':'Single scan')+' · Latest '+local(last):
+      satellite?'Clouds · '+local(satellite.image.time):'No weather at this zoom';
+    const issue=failure || (regionalIssue?(regionalIssue.startsWith('Offline')?'Offline · cached radar':'Regional radar unavailable'):
+      cached && !grid && !tick.india?'Cached imagery':infraredTooCoarse?'Zoom out for satellite':
+      age>20?'Scan '+age+' min old':'');
+    $('brief').textContent=issue || summary;
+    $('brief').classList.toggle('warning',!!issue);
     $('status').textContent=[range,
       tick.india?(imageRegion?imageLabel:'IMD ground radar'):'',
-      sirocco && window.desktopFeeds && Date.now()-lastLiveContact>=420000?'Cached Sirocco imagery':'',
+      cached?'Cached Sirocco imagery':'',
       europeLabel,sirocco,detail?'Native grid '+detail:'',
       regionalIssue || (regionalJob && !published?'Checking '+regionalKey+' radar…':''),
       age>20?'Latest '+desktopRegion()+' scan '+age+' min old':'',
@@ -1108,7 +1133,7 @@ async function globe() {
     const end=Object.values(catalog).filter(f=>window.desktopFeeds || f.mode>3).flatMap(f=>f.times)
       .filter(Boolean).map(Date.parse).concat(scans.map(t=>Date.parse(t.time))).reduce((a,b)=>Math.max(a,b),0);
     if(!end){
-      if(window.desktopFeeds){$('status').textContent='Waiting for a radar scan…';repaint();return;}
+      if(window.desktopFeeds){$('brief').textContent=$('status').textContent='Waiting for a radar scan…';repaint();return;}
       throw Error('No observations in the cache');
     }
     const last=Math.floor(end/300000)*300000;
@@ -1220,7 +1245,8 @@ async function globe() {
   }
   function pointOnGlobe(e){
     const w=canvas.clientWidth,h=canvas.clientHeight,den=Math.min(w,h)*zoom;
-    const x=(2*e.clientX-w)/den,y=(h-2*e.clientY)/den,d=x*x+y*y;
+    const rect=canvas.getBoundingClientRect();
+    const x=(2*(e.clientX-rect.left)-w)/den,y=(h-2*(e.clientY-rect.top))/den,d=x*x+y*y;
     if(d>1)return null;
     const z=Math.sqrt(1-d),a=lat*rad;
     const dx=Math.atan2(x,z*Math.cos(a)-y*Math.sin(a))/rad;
@@ -1299,8 +1325,8 @@ async function globe() {
   $('region').onchange=e=>{
     stopTour();focus(...positions[e.target.value]);canvas.focus();
   };
-  $('tour').onclick=()=>{chicagoTour().catch(error=>console.warn('Chicago tour',error));};
-  $('history').onclick=()=>{europeHistory=!europeHistory;refreshView();};
+  $('tour').onclick=()=>{details.close();chicagoTour().catch(error=>console.warn('Chicago tour',error));};
+  $('history').onclick=()=>{details.close();europeHistory=!europeHistory;refreshView();};
   $('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pause':'Play';schedule();};
   $('time').oninput=e=>seek(Number(e.target.value));
   $('time').addEventListener('wheel',wheelTime,{passive:false});
@@ -1340,4 +1366,7 @@ async function globe() {
     refreshSirocco().catch(()=>{});
   },60000);
 }
-globe().catch(e=>{document.getElementById('status').textContent=e.message;});
+globe().catch(e=>{
+  document.getElementById('brief').textContent='Could not load the map. See Info for details.';
+  document.getElementById('status').textContent=e.message;
+});
