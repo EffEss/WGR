@@ -169,6 +169,10 @@ async function globe() {
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,base);
   gl.activeTexture(gl.TEXTURE3);texture(true);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,1,1,0,gl.RGB,gl.UNSIGNED_BYTE,new Uint8Array([20,36,51]));
+  // WebGL validates all samplers, including inactive shader branches.
+  // Never sample the framebuffer we are drawing into.
+  gl.activeTexture(gl.TEXTURE2);const empty=texture();
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
   gl.activeTexture(gl.TEXTURE4);const weatherTarget=texture();
   const weatherFramebuffer=gl.createFramebuffer();
   gl.activeTexture(gl.TEXTURE0);
@@ -915,6 +919,10 @@ async function globe() {
     gl.enableVertexAttribArray(p);gl.vertexAttribPointer(p,2,gl.FLOAT,false,0,0);
     gl.uniform2f(u.cam,lon*rad,lat*rad);gl.uniform1f(u.zoom,zoom);
     gl.uniform4fv(u.landBounds,landBounds);
+    gl.bindTexture(gl.TEXTURE_2D,empty);
+    if(!layers.length){
+      gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,empty);gl.activeTexture(gl.TEXTURE0);
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER,weatherFramebuffer);
     gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
     hasWeather=false;
@@ -939,7 +947,7 @@ async function globe() {
     gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,weatherTarget);
     gl.uniform1f(u.mode,0);gl.drawArrays(gl.TRIANGLES,0,3);
-    gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D,empty);gl.activeTexture(gl.TEXTURE0);
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     if(linePosition!==p)gl.disableVertexAttribArray(p);
     gl.useProgram(screenProgram);
@@ -1254,7 +1262,7 @@ async function globe() {
     gl.bindFramebuffer(gl.FRAMEBUFFER,weatherFramebuffer);
     gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,weatherTarget,0);
     if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Weather layer unavailable');
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D,empty);gl.activeTexture(gl.TEXTURE0);
     gl.viewport(0,0,canvas.width,canvas.height);gl.useProgram(program);
     gl.uniform2f(u.screen,canvas.width,canvas.height);cameraChanged();
   }

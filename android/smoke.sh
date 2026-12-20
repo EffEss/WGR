@@ -34,9 +34,22 @@ start() {
 }
 start foreground
 # Select Chicago with the region picker, then check that it survives a stop.
-adb shell input tap 145 145
-sleep 1
-adb shell input keyevent KEYCODE_MOVE_HOME KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_ENTER
+adb shell input tap 145 205
+sleep 2
+adb shell uiautomator dump /sdcard/window.xml
+adb pull /sdcard/window.xml smoke/picker.xml
+point=$(python3 - <<'PY'
+import re, xml.etree.ElementTree as xml
+for node in xml.parse("smoke/picker.xml").iter("node"):
+    if node.get("text") == "Chicago":
+        x, y, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
+        print((x + right) // 2, (y + bottom) // 2)
+        break
+else:
+    raise SystemExit("Could not open the globe region picker")
+PY
+)
+adb shell input tap $point
 sleep 16
 adb exec-out screencap -p > smoke/region.png
 adb shell dumpsys meminfo com.drizzle.app > smoke/region.txt
