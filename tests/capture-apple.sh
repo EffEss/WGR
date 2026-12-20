@@ -15,8 +15,12 @@ runtime() {
 
 create() {
     local type
-    type=$(xcrun simctl list devicetypes -j | jq -er --arg model "$2" '
-        .devicetypes | map(select(.name | test($model))) | last.identifier') || return 1
+    # The global device list also includes hardware retired by this runtime.
+    type=$(xcrun simctl list -j | jq -er --arg id "$1" --arg model "$2" '
+        [.runtimes[] | select(.identifier == $id) | .supportedDeviceTypes[]?
+         | select(.name | test($model)) | .identifier] as $supported
+        | [.devices[$id][]? | select(.isAvailable and (.name | test($model))) | .deviceTypeIdentifier] as $installed
+        | $installed[0] // $supported[0] // error("No compatible " + $model + " on " + $id)') || return 1
     echo "Creating $type on $1" >&2
     xcrun simctl create "Drizzle $3" "$type" "$1"
 }
@@ -26,7 +30,7 @@ trap 'xcrun simctl delete "$phone"; if [[ -n "${watch:-}" ]]; then xcrun simctl 
 case "${1:-}" in
     watch)
         if [[ -z "$(runtime watchOS)" ]]; then xcodebuild -downloadPlatform watchOS; fi
-        watch=$(create "$(runtime watchOS)" '^Apple Watch Ultra' Watch)
+        watch=$(create "$(runtime watchOS)" '^Apple Watch .*49mm' Watch)
         xcrun simctl pair "$watch" "$phone"
         xcrun simctl boot "$phone"
         device=$watch
