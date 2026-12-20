@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run on a disposable Linux runner with KVM and an Android SDK.
 set -euo pipefail
-export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
 mkdir -p smoke
 image='system-images;android-36;google_apis;x86_64'
 sdkmanager 'emulator' "$image" > smoke/sdk.log
