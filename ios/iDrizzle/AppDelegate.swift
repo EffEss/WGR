@@ -1,15 +1,18 @@
 import UIKit
-import WebKit
 
 @main
-class AppDelegate: UIResponder, UIApplicationDelegate {
+final class AppDelegate: UIResponder, UIApplicationDelegate {}
+
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
-    func application(_ application: UIApplication,
-                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        window = UIWindow(frame: UIScreen.main.bounds)
-        window?.rootViewController = RadarViewController()
-        window?.makeKeyAndVisible()
-        return true
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession,
+               options connectionOptions: UIScene.ConnectionOptions) {
+        guard let scene = scene as? UIWindowScene else { return }
+        // One viewer per scene. Folding and rotating resize its safe area in place.
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = RadarViewController()
+        self.window = window
+        window.makeKeyAndVisible()
     }
 }
