@@ -65,7 +65,19 @@ capture() {
 if [[ $1 == watch* ]]; then
     # Launch arguments override AppStorage for this process only.
     for region in USA IL world EUROPE; do
-        launch=$(xcrun simctl launch --terminate-running-process "$device" "$bundle" -map "$region" -wind YES)
+        # Give watchOS time to close the previous scene before the next launch.
+        # A busy Simulator can reject a combined terminate-and-launch request.
+        if [[ $region != USA ]]; then
+            xcrun simctl terminate "$device" "$bundle"
+            sleep 2
+        fi
+        args=(launch "$device" "$bundle" -map "$region" -wind YES)
+        if ! launch=$(xcrun simctl "${args[@]}" 2>build/watch-launch.log); then
+            cat build/watch-launch.log >&2
+            grep -q 'Scene update failed' build/watch-launch.log || exit 1
+            sleep 5
+            launch=$(xcrun simctl "${args[@]}")
+        fi
         sleep 10
         capture "$1-$region-1"
         sleep 6
