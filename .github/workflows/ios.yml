@@ -9,39 +9,16 @@ permissions:
   contents: read
 
 jobs:
-  simulator:
-    runs-on: macos-26
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Build the same sources with the release SDK for compatibility testing
-        run: |
-          set -euo pipefail
-          xcodebuild -version
-          xcrun --sdk iphonesimulator --show-sdk-version
-          python3 prototypes/direct-radar/pack-mobile.py ios/mrww.html
-          cp ios/Local.xcconfig.template ios/Local.xcconfig
-          xcodebuild -quiet -project ios/iDrizzle.xcodeproj -scheme iDrizzle \
-            -configuration Release -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build/sim ARCHS=arm64 DRIZZLE_DEVELOPMENT_TEAM="" CODE_SIGNING_ALLOWED=NO build
-          tar -czf simulator.tgz -C build/sim/Build/Products/Release-iphonesimulator iDrizzle.app
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: simulator-app
-          path: simulator.tgz
-          retention-days: 1
   duo:
-    needs: simulator
     runs-on: xcode-27
     timeout-minutes: 12
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: simulator-app
+          persist-credentials: false
+          ref: a187be1ae2faa4387f405ceec995ab9bdc7e5f49
       - name: Run the production viewer on iPhone Duo
         run: |
           set -euo pipefail
@@ -53,33 +30,69 @@ jobs:
           if [ -z "$id" ]; then
             id=$(xcrun simctl create "iPhone Duo" "iPhone Duo" com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4)
           fi
+          echo "id=$id" >> "$GITHUB_ENV"
           xcrun simctl boot "$id"
-          mkdir -p build
-          tar -xzf simulator.tgz
-          app=iDrizzle.app
+          python3 prototypes/direct-radar/pack-mobile.py ios/mrww.html
+          cp ios/Local.xcconfig.template ios/Local.xcconfig
+          # Simulator-only timed use of the existing region selector.
+          cat >> ios/mrww.html <<'EOF'
+          <script>
+          setTimeout(() => {
+            const picker=document.getElementById('region');
+            picker.value='chi';
+            picker.dispatchEvent(new Event('change',{bubbles:true}));
+          },32000);
+          </script>
+          EOF
+      - name: Compile the Duo candidate
+        run: |
+          set -euo pipefail
+          xcodebuild -quiet -project ios/iDrizzle.xcodeproj -scheme iDrizzle \
+            -configuration Release -destination "platform=iOS Simulator,id=$id" \
+            -derivedDataPath build/sim DRIZZLE_DEVELOPMENT_TEAM="" CODE_SIGNING_ALLOWED=NO build
+      - name: Launch on iOS 27.2
+        run: |
+          set -euo pipefail
+          app=build/sim/Build/Products/Release-iphonesimulator/iDrizzle.app
           test -s "$app/mrww.html"
           xcrun simctl bootstatus "$id"
           xcrun simctl install "$id" "$app"
           launch=$(xcrun simctl launch "$id" com.idrizzle.app)
+          echo "pid=${launch##* }" >> "$GITHUB_ENV"
           xcrun simctl io "$id" enumerate | tee build/displays.txt
           xcrun simctl help 2>&1 | grep -Ei 'fold|hinge|pose' || true
           sleep 22
-          kill -0 "${launch##* }" || xcrun simctl spawn "$id" log show --last 40s --style compact --predicate 'process == "iDrizzle"' | tail -n 25
           xcrun simctl io "$id" screenshot --display=1 build/outer.png
+          kill -0 "${launch##* }" || { xcrun simctl spawn "$id" log show --last 35s --style compact --predicate 'process == "iDrizzle"' | tail -n 25; exit 1; }
+      - name: Fold, unfold and rotate without relaunching
+        run: |
+          set -euo pipefail
           # simctl can capture both panels but doesn't set the simulator's hinge angle.
           # This pinned CLI only changes the simulated pose in this unsigned QA job.
           pose() {
             npx --yes agent-device@0.22.7 fold "$1" --platform ios --udid "$id"
             sleep 5
           }
+          sleep 23
+          xcrun simctl io "$id" screenshot --display=1 build/outer-chicago.png
           pose open
           xcrun simctl io "$id" screenshot --display=3 build/inner.png
+          rotate() {
+            if npx --yes agent-device@0.22.7 orientation "$1" --platform ios --udid "$id" --timeout 45000; then
+              sleep 3
+              xcrun simctl io "$id" screenshot --display="$2" "build/$3.png"
+            fi
+          }
+          rotate portrait 3 inner-portrait
+          rotate landscape-left 3 inner-landscape
           pose half-open
           xcrun simctl io "$id" screenshot --display=3 build/book.png
           pose closed
           xcrun simctl io "$id" screenshot --display=1 build/refolded.png
+          rotate landscape-left 1 outer-landscape
+          rotate portrait 1 outer-portrait
           sips -g pixelWidth -g pixelHeight build/*.png
-          kill -0 "${launch##* }"
+          kill -0 "$pid"
           xcrun simctl shutdown "$id"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
