@@ -1,0 +1,3 @@
+// Simulator and CI builds work from a clean checkout. Signing is machine-local.
+DRIZZLE_DEVELOPMENT_TEAM =
+#include? "Local.xcconfig"

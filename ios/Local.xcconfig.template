@@ -1,6 +1,6 @@
 // Local signing configuration for the Drizzle iOS app.
 //
-// 1. Copy this file to "Local.xcconfig" (same folder).
+// 1. For device builds only, copy this file to "Local.xcconfig" (same folder).
 // 2. Set DRIZZLE_DEVELOPMENT_TEAM to your 10-character Apple Developer Team ID
 //    (Xcode > Settings > Accounts, or developer.apple.com > Membership).
 //

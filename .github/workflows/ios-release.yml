@@ -1,11 +1,7 @@
 name: iOS Release
 
-# Signed build + upload of iDrizzle (iOS) with its embedded iDrizzleWatch
-# (watchOS) companion to App Store Connect / TestFlight. The watch app is an
-# independent watch-only app (WKWatchOnly) that ships inside the iOS app's
-# archive, so a single archive + single upload delivers both. Runs on a version
-# tag (e.g. v2.1.0) or manually via the Actions tab. Requires the repository
-# secrets listed in docs/PUBLISHING.md.
+# Only a release tag or a manual dispatch signs and uploads the phone app,
+# paired Watch companion and Chicago App Clip together. See docs/PUBLISHING.md.
 on:
   push:
     tags: ['v*', '!v3.0.0']  # The 3.0.0 Apple build was uploaded separately.
@@ -25,13 +21,11 @@ jobs:
       # minting a brand-new distribution certificate on every CI run (which
       # quickly hits Apple's certificate limit). With the cert present,
       # automatic signing + -allowProvisioningUpdates lets Xcode manage the App
-      # Store profiles for BOTH the iOS app and the embedded watch target.
+      # Store profiles for the iPhone, Watch and App Clip targets.
       DIST_CERT_P12_BASE64: ${{ secrets.WATCH_DIST_CERT_P12_BASE64 }}
       DIST_CERT_PASSWORD: ${{ secrets.WATCH_DIST_CERT_PASSWORD }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Pack the worldwide globe
-        run: python3 prototypes/direct-radar/pack-mobile.py ios/mrww.html
 
       - name: Check Sirocco with default App Transport Security
         run: |
@@ -44,9 +38,7 @@ jobs:
           print("Sirocco GIF received via HTTPS")
           SWIFT
 
-      # The iDrizzle project references ios/Local.xcconfig as a base config for
-      # every target (it supplies DRIZZLE_DEVELOPMENT_TEAM). It is gitignored, so
-      # recreate it on the runner with the Team ID from secrets.
+      # Drizzle.xcconfig optionally includes the local team override.
       - name: Prepare Local.xcconfig
         run: |
           cp ios/Local.xcconfig.template ios/Local.xcconfig
@@ -96,7 +88,7 @@ jobs:
       # single archive contains both. CI has a distribution identity only.
       # Defer signing to export so each disposable runner doesn't request
       # another development certificate during archive.
-      - name: Archive iDrizzle (iOS + watch)
+      - name: Archive iDrizzle (iOS + Watch + App Clip)
         run: |
           security unlock-keychain -p "${SIGN_KEYCHAIN_PASSWORD}" "${SIGN_KEYCHAIN_PATH}"
           xcodebuild -project ios/iDrizzle.xcodeproj \

@@ -1,8 +1,17 @@
 import UIKit
 import WebKit
+#if APPCLIP
+import StoreKit
+#endif
 
 final class RadarViewController: UIViewController, WKNavigationDelegate {
     private let feeds = GlobeFeedBridge()
+    private weak var viewer: WKWebView?
+    var startWithTour = false
+
+    func replayTour() {
+        viewer?.evaluateJavaScript("window.dispatchEvent(new Event('drizzle-tour'))")
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -11,6 +20,7 @@ final class RadarViewController: UIViewController, WKNavigationDelegate {
         config.userContentController.addScriptMessageHandler(feeds, contentWorld: .page, name: "mrww")
         config.setURLSchemeHandler(AppSchemeHandler(), forURLScheme: "app")
         let globe = WKWebView(frame: .zero, configuration: config)
+        viewer = globe
         globe.isOpaque = false
         globe.backgroundColor = view.backgroundColor
         globe.navigationDelegate = self
@@ -23,12 +33,26 @@ final class RadarViewController: UIViewController, WKNavigationDelegate {
             globe.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
             globe.trailingAnchor.constraint(equalTo: safe.trailingAnchor)
         ])
-        globe.load(URLRequest(url: URL(string: "app://local/mrww.html")!))
+        #if APPCLIP
+        let query = "?tour=chicago&clip=1"
+        #else
+        let query = startWithTour ? "?tour=chicago" : ""
+        #endif
+        globe.load(URLRequest(url: URL(string: "app://local/mrww.html" + query)!))
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let url = action.request.url
+        #if APPCLIP
+        if action.navigationType == .linkActivated, url?.absoluteString == "app://local/install" {
+            decisionHandler(.cancel)
+            if let scene = view.window?.windowScene {
+                SKOverlay(configuration: SKOverlay.AppClipConfiguration(position: .bottom)).present(in: scene)
+            }
+            return
+        }
+        #endif
         if action.navigationType == .linkActivated, let url, url.scheme == "https" {
             UIApplication.shared.open(url)
         }

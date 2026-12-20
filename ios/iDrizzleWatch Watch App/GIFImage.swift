@@ -1,82 +1,52 @@
-import SwiftUI
+import Foundation
 import ImageIO
-import UIKit
+import CoreGraphics
 
-/// Decodes an animated GIF on disk into frames and plays them back in SwiftUI.
-/// watchOS has no WKWebView, so the iOS WebView-based GIF playback is replaced
-/// with manual ImageIO frame decoding driven by a TimelineView clock.
-struct GIFImage: View {
-	let fileURL: URL
+// A refresh publishes the decoded frames together, never a path to a file that
+// can change underneath SwiftUI. Keep provider timing and reject partial GIFs.
+nonisolated struct RadarLoop: Sendable {
+    let key: String
+    let frames: [RadarFrame]
+    let fetched: Date
+    let cached: Bool
+    let offline: Bool
 
-	@State private var frames: [UIImage] = []
-	@State private var frameDelays: [Double] = []
-	@State private var totalDuration: Double = 0
+    var regional: RegionalRadar? { RegionalRadar.all.first { $0.key == key } }
+    var satellite: Bool { WeatherMap.catalog[key]?.isSatellite == true }
+    var size: CGSize { regional?.size ?? CGSize(width: 640, height: 480) }
+}
 
-	var body: some View {
-		Group {
-			if frames.isEmpty {
-				Color.black
-			} else if frames.count == 1 {
-				Image(uiImage: frames[0])
-					.resizable()
-					.scaledToFit()
-			} else {
-				TimelineView(.animation) { context in
-					Image(uiImage: frame(at: context.date))
-						.resizable()
-						.scaledToFit()
-				}
-			}
-		}
-		.task(id: fileURL) { await load() }
-	}
+nonisolated struct RadarFrame: Sendable {
+    let image: CGImage
+    let delay: Double
+    let time: Date?
 
-	private func frame(at date: Date) -> UIImage {
-		guard totalDuration > 0, !frames.isEmpty else {
-			return frames.first ?? UIImage()
-		}
-		let elapsed = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: totalDuration)
-		var acc = 0.0
-		for (index, delay) in frameDelays.enumerated() {
-			acc += delay
-			if elapsed < acc { return frames[index] }
-		}
-		return frames.last ?? UIImage()
-	}
+    static func decode(_ data: Data) throws -> [RadarFrame] {
+        let invalid = URLError(.cannotDecodeContentData)
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let type = CGImageSourceGetType(source), type as String == "com.compuserve.gif",
+              CGImageSourceGetStatus(source) == .statusComplete,
+              (1...16).contains(CGImageSourceGetCount(source)) else { throw invalid }
+        var frames: [RadarFrame] = []
+        for index in 0..<CGImageSourceGetCount(source) {
+            guard let props = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
+                  props[kCGImagePropertyPixelWidth] as? Int == 640,
+                  props[kCGImagePropertyPixelHeight] as? Int == 480,
+                  let image = CGImageSourceCreateImageAtIndex(source, index, nil) else { throw invalid }
+            let gif = props[kCGImagePropertyGIFDictionary] as? [CFString: Any]
+            let seconds = (gif?[kCGImagePropertyGIFUnclampedDelayTime] as? Double)
+                ?? (gif?[kCGImagePropertyGIFDelayTime] as? Double) ?? 0.1
+            frames.append(RadarFrame(image: image, delay: seconds < 0.02 ? 0.1 : min(seconds, 3), time: nil))
+        }
+        return frames
+    }
 
-	private func load() async {
-		let result = await Task.detached(priority: .userInitiated) {
-			Self.decode(fileURL: fileURL)
-		}.value
-
-		frames = result.frames
-		frameDelays = result.delays
-		totalDuration = result.delays.reduce(0, +)
-	}
-
-	private static func decode(fileURL: URL) -> (frames: [UIImage], delays: [Double]) {
-		guard let source = CGImageSourceCreateWithURL(fileURL as CFURL, nil) else {
-			return ([], [])
-		}
-		let count = CGImageSourceGetCount(source)
-		var images: [UIImage] = []
-		var delays: [Double] = []
-		for i in 0..<count {
-			guard let cg = CGImageSourceCreateImageAtIndex(source, i, nil) else { continue }
-			images.append(UIImage(cgImage: cg))
-			delays.append(frameDelay(source: source, index: i))
-		}
-		return (images, delays)
-	}
-
-	private static func frameDelay(source: CGImageSource, index: Int) -> Double {
-		guard let props = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
-			  let gif = props[kCGImagePropertyGIFDictionary] as? [CFString: Any] else {
-			return 0.1
-		}
-		let unclamped = gif[kCGImagePropertyGIFUnclampedDelayTime] as? Double
-		let clamped = gif[kCGImagePropertyGIFDelayTime] as? Double
-		let delay = unclamped ?? clamped ?? 0.1
-		return delay < 0.02 ? 0.1 : delay
-	}
+    static func png(_ image: CGImage) throws -> Data {
+        let data = NSMutableData()
+        guard let writer = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil)
+        else { throw URLError(.cannotCreateFile) }
+        CGImageDestinationAddImage(writer, image, nil)
+        guard CGImageDestinationFinalize(writer) else { throw URLError(.cannotCreateFile) }
+        return data as Data
+    }
 }

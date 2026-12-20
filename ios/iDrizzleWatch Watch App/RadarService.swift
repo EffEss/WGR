@@ -1,32 +1,16 @@
 import Foundation
+import CoreGraphics
+import ImageIO
 
-/// Ports the radar download/cache/region logic from the iOS app (RadarViewController.swift)
-/// and the shared Assets/radar-map.html so the watch shows identical AccuWeather mosaics.
-final class RadarService {
-
+// Keys identify maps, not files. A failed state fetch may display a different projection.
+actor RadarService {
 	static let shared = RadarService()
 
-	private init() {
-	}
-
-	// MARK: - Endpoint + region tables (mirrors Assets/radar-map.html)
-
-	static let radarBase = "https://sirocco.accuweather.com/nx_mosaic_640x480_public/sir/"
-
-	static let regionFiles: [String: String] = [
-		"NORCAL": "inmasirCAn.gif", "CENTRALCAL": "inmasirCAc.gif", "SOCAL": "inmasirCAs.gif",
-		"TXW": "inmasirTXw.gif", "TXE": "inmasirTXe.gif", "TXS": "inmasirTXs.gif",
-		"NORTHEAST": "inmasirne.gif", "NORTHCENTRAL": "inmasirnc.gif", "NORTHWEST": "inmasirnw.gif",
-		"SOUTHEAST": "inmasirse.gif", "SOUTHCENTRAL": "inmasirsc.gif", "SOUTHWEST": "inmasirsw.gif",
-		"USA": "inmasirus_.gif"
-	]
-
-	/// Regions surfaced in the watch hierarchy (same primary set as the phone bottom bar).
 	static let regionKeys = ["USA", "NORTHWEST", "NORTHCENTRAL", "NORTHEAST",
 							 "SOUTHWEST", "SOUTHCENTRAL", "SOUTHEAST"]
 
 	static let regionDisplay: [String: String] = [
-		"USA": "🌎 USA", "NORTHWEST": "Northwest", "NORTHCENTRAL": "North Central",
+		"USA": "USA", "NORTHWEST": "Northwest", "NORTHCENTRAL": "North Central",
 		"NORTHEAST": "Northeast", "SOUTHWEST": "Southwest", "SOUTHCENTRAL": "South Central",
 		"SOUTHEAST": "Southeast",
 		"NORCAL": "N. California", "CENTRALCAL": "C. California", "SOCAL": "S. California",
@@ -46,22 +30,6 @@ final class RadarService {
 		"WA":"Washington", "WV":"West Virginia", "WI":"Wisconsin", "WY":"Wyoming", "DC":"District of Columbia"
 	]
 
-	/// Fallback map from radar-map.html (plus DC -> NORTHEAST).
-	/// Used only when loading a state that does not have its own GIF.
-	static let stateFallbackRegion: [String: String] = [
-		"ME":"NORTHEAST", "VT":"NORTHEAST", "NH":"NORTHEAST", "MA":"NORTHEAST", "CT":"NORTHEAST", "RI":"NORTHEAST",
-		"NY":"NORTHEAST", "NJ":"NORTHEAST", "PA":"NORTHEAST", "DE":"NORTHEAST", "MD":"NORTHEAST", "DC":"NORTHEAST",
-		"WA":"NORTHWEST", "OR":"NORTHWEST", "ID":"NORTHWEST", "MT":"NORTHWEST", "WY":"NORTHWEST",
-		"MN":"NORTHCENTRAL", "WI":"NORTHCENTRAL", "MI":"NORTHCENTRAL", "ND":"NORTHCENTRAL", "SD":"NORTHCENTRAL",
-		"NE":"NORTHCENTRAL", "IA":"NORTHCENTRAL",
-		"VA":"SOUTHEAST", "WV":"SOUTHEAST", "NC":"SOUTHEAST", "SC":"SOUTHEAST", "GA":"SOUTHEAST",
-		"FL":"SOUTHEAST", "KY":"SOUTHEAST", "TN":"SOUTHEAST",
-		"TX":"SOUTHCENTRAL", "OK":"SOUTHCENTRAL", "AR":"SOUTHCENTRAL", "LA":"SOUTHCENTRAL", "MO":"SOUTHCENTRAL",
-		"KS":"SOUTHCENTRAL", "MS":"SOUTHCENTRAL", "AL":"SOUTHCENTRAL",
-		"CA":"SOCAL",
-		"NV":"SOUTHWEST", "UT":"SOUTHWEST", "CO":"SOUTHWEST", "AZ":"SOUTHWEST", "NM":"SOUTHWEST"
-	]
-
 	/// Region membership for navigation (USA -> region -> state), including direct-state GIF states.
 	static let stateNavigationRegion: [String: String] = [
 		"WA":"NORTHWEST", "OR":"NORTHWEST", "ID":"NORTHWEST", "MT":"NORTHWEST", "WY":"NORTHWEST",
@@ -78,7 +46,7 @@ final class RadarService {
 
 	/// Same redirect behavior as radar-map.html handleStateClick.
 	static let stateRedirect: [String: String] = [
-		"CT": "NY", "DE": "VA", "MA": "NY", "MD": "VA", "ME": "NH",
+		"CA": "CENTRALCAL", "TX": "TXE", "CT": "NY", "DE": "VA", "MA": "NY", "MD": "VA", "ME": "NH",
 		"NC": "SC", "NJ": "PA", "RI": "NY", "VT": "NY", "WV": "VA"
 	]
 
@@ -102,10 +70,6 @@ final class RadarService {
 		displayName(for: code)
 	}
 
-	static func navigationRegion(forState state: String) -> String? {
-		stateNavigationRegion[state]
-	}
-
 	static func navigationRegion(forKey key: String) -> String? {
 		if regionKeys.contains(key) { return key }
 		if ["NORCAL", "CENTRALCAL", "SOCAL"].contains(key) { return "SOUTHWEST" }
@@ -113,143 +77,159 @@ final class RadarService {
 		return stateNavigationRegion[key]
 	}
 
-	/// Returns the key that should actually be downloaded for a chosen state.
-	/// Mirrors HTML handleStateClick: redirect states load the redirect target's
-	/// state GIF, every other state loads its OWN GIF (inmasir<abbrev>_.gif).
-	/// Region fallback only happens if that download fails (see fallbackRegion).
-	static func resolvedKey(forState state: String) -> String {
-		if let redir = stateRedirect[state] { return redir }
-		return state
+	static let satellites: [(key: String, name: String)] = [
+		("world", "World"), ("canm", "Canada"), ("mex", "Mexico"), ("car", "Caribbean"),
+		("cam", "Central America"), ("hatl", "Atlantic"), ("epac", "East Pacific"),
+		("nsam", "N. South America"), ("ssam", "S. South America"),
+		("eurm", "Europe"), ("eur3", "Western Europe"), ("afrn", "North Africa"),
+		("afrs", "Southern Africa"), ("mide", "Middle East"), ("asia", "Asia"),
+		("easia", "East Asia"), ("india", "India"), ("indo", "Indian Ocean"),
+		("aust", "Australia"), ("nz", "New Zealand")
+	]
+
+	static func title(_ key: String) -> String {
+		if let radar = RegionalRadar.all.first(where: { $0.key == key }) { return radar.name }
+		return satellites.first { $0.key == key }?.name ?? displayName(for: key)
 	}
 
-	/// Region GIF to load if a state's own GIF download fails.
-	/// Mirrors HTML getRegionFallback (defaults to USA when unmapped).
-	static func fallbackRegion(forState state: String) -> String {
-		stateFallbackRegion[state] ?? "USA"
+	static func candidates(for selection: String) -> [String] {
+		let alternatives = ["CANADA": "canm", "INDIA": "india", "JAPAN": "easia",
+							"SINGAPORE": "asia", "EUROPE": "eurm"]
+		if let fallback = alternatives[selection] { return [selection, fallback] }
+		if ["NORCAL", "CENTRALCAL", "SOCAL"].contains(selection) { return [selection, "SOUTHWEST"] }
+		if ["TXE", "TXW", "TXS"].contains(selection) { return [selection, "SOUTHCENTRAL"] }
+		if stateNames[selection] != nil {
+			let key = stateRedirect[selection] ?? selection
+			return [key, stateNavigationRegion[selection] ?? "USA"].filter { WeatherMap.catalog[$0] != nil }
+		}
+		return [selection]
 	}
 
-	static func resolvedLabel(forState state: String) -> String {
-		if let redir = stateRedirect[state] {
-			let target = displayName(for: redir)
-			return "\(displayState(state)) → \(target)"
-		}
-		let key = resolvedKey(forState: state)
-		if key != state {
-			return "\(displayState(state)) → \(displayName(for: key))"
-		}
-		return displayState(state)
+	// Store the original GIF or just the current regional sequence. Files are
+	// replaced atomically after validation so interrupted refreshes preserve playback.
+	nonisolated private struct Record: Codable {
+		let fetched: Date
+		let images: [Data]
+		let times: [Date]
 	}
 
-	// MARK: - Cache directory
+	private let directory: URL
+	private let session: URLSession
+	private let fm = FileManager.default
+	private var generation = 0
 
-	let radarDir: URL = {
-		let dir = FileManager.default.temporaryDirectory.appendingPathComponent("radar")
-		try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-		return dir
-	}()
-
-	// MARK: - URL resolution (mirrors resolveRadarUrl in radar-map.html)
-
-	func resolveRadarUrl(region: String) -> URL? {
-		if let file = Self.regionFiles[region] {
-			return URL(string: Self.radarBase + file)
-		}
-		return URL(string: Self.radarBase + "inmasir" + region.lowercased() + "_.gif")
+	init(directory: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+			.appendingPathComponent("WatchRadar", isDirectory: true), session: URLSession = .shared) {
+		self.directory = directory
+		self.session = session
 	}
 
-	// MARK: - Download + cache
-
-	enum RadarError: Error {
-		case badRegion
-		case downloadFailed
-		case responseTooSmall
-	}
-
-	/// Downloads the radar GIF for a region/state key, caches it on disk, and returns the local file URL.
-	func fetchRadarGif(region: String,
-					   completion: @escaping (Result<URL, Error>) -> Void) {
-		// Sanitize region the same way the iOS bridge does.
-		guard region.allSatisfy({ $0.isLetter || $0.isNumber }),
-			  let url = resolveRadarUrl(region: region),
-			  url.absoluteString.hasPrefix("https://sirocco.accuweather.com/") else {
-			completion(.failure(RadarError.badRegion))
-			return
-		}
-
-		pruneExpiredCache()
-
-		let dest = radarDir.appendingPathComponent("\(region).gif")
-		if isGifFresh(dest),
-		   let size = try? dest.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-		   size > 5120 {
-			completion(.success(dest))
-			return
-		}
-
-		try? FileManager.default.removeItem(at: dest)
-
-		URLSession.shared.downloadTask(with: url) { [weak self] tempURL, _, error in
-			guard let self = self, let tempURL = tempURL, error == nil else {
-				completion(.failure(RadarError.downloadFailed))
-				return
+	func cacheBytes() -> Int {
+		let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey]
+		let files = (try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys))) ?? []
+		var bytes = 0
+		for url in files where url.pathExtension == "weather" {
+			guard let info = try? url.resourceValues(forKeys: keys) else { continue }
+			if (info.contentModificationDate ?? .distantPast).timeIntervalSinceNow < -7200 {
+				try? fm.removeItem(at: url)
+			} else {
+				bytes += info.fileSize ?? 0
 			}
-			let dest = self.radarDir.appendingPathComponent("\(region).gif")
-			try? FileManager.default.removeItem(at: dest)
-			do {
-				try FileManager.default.moveItem(at: tempURL, to: dest)
-				let size = (try? dest.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-				if size > 5120 {
-					completion(.success(dest))
-				} else {
-					try? FileManager.default.removeItem(at: dest)
-					completion(.failure(RadarError.responseTooSmall))
-				}
-			} catch {
-				completion(.failure(RadarError.downloadFailed))
-			}
-		}.resume()
-	}
-
-	// MARK: - Cache maintenance
-
-	func cachedGifs() -> [URL] {
-		let files = (try? FileManager.default.contentsOfDirectory(
-			at: radarDir, includingPropertiesForKeys: [.fileSizeKey])) ?? []
-		return files.filter { $0.pathExtension == "gif" }
-	}
-
-	func cacheSize() -> (count: Int, bytes: Int) {
-		let files = cachedGifs()
-		let bytes = files.compactMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize }
-			.reduce(0, +)
-		return (files.count, bytes)
+		}
+		return bytes
 	}
 
 	func clearCache() {
-		let fm = FileManager.default
-		cachedGifs().forEach { try? fm.removeItem(at: $0) }
+		generation += 1
+		try? fm.removeItem(at: directory)
 	}
 
-	func handleForegroundResumed(after seconds: TimeInterval) {
-		if seconds >= staleCacheSeconds {
-			pruneExpiredCache()
+	func load(_ selection: String, force: Bool) async throws -> RadarLoop {
+		generation += 1
+		let token = generation
+		for key in Self.candidates(for: selection) {
+			try Task.checkCancellation()
+			let radar = RegionalRadar.all.first { $0.key == key }
+			let map = WeatherMap.catalog[key]
+			guard radar != nil || map != nil else { continue }
+			let file = directory.appendingPathComponent(key + ".weather")
+			let old = (try? Data(contentsOf: file, options: .mappedIfSafe)).flatMap {
+				try? PropertyListDecoder().decode(Record.self, from: $0)
+			}
+			if !force, let old, Self.fresh(old.fetched),
+			   let loop = try? decode(old, key: key, cached: true) { return loop }
+			do {
+				let next: Record
+				let loop: RadarLoop
+				if let radar {
+					let frames = try await radar.load(force: force)
+					guard !frames.isEmpty, let latest = frames.last,
+						  latest.time.timeIntervalSinceNow > -4500, latest.time.timeIntervalSinceNow < 120
+					else { throw URLError(.badServerResponse) }
+					let stamp = Date()
+					let sequence = frames.map {
+						RadarFrame(image: $0.raw, delay: $0.time == latest.time ? 0.8 : 0.32, time: $0.time)
+					}
+					loop = RadarLoop(key: key, frames: sequence, fetched: stamp, cached: false, offline: false)
+					next = Record(fetched: stamp, images: try frames.map { try RadarFrame.png($0.raw) }, times: frames.map(\.time))
+				} else if let map {
+					let data = try await download(map)
+					next = Record(fetched: Date(), images: [data], times: [])
+					loop = try decode(next, key: key, cached: false)
+				} else { continue }
+
+				try Task.checkCancellation()
+				guard generation == token else { throw CancellationError() }
+				try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
+				let encoder = PropertyListEncoder()
+				encoder.outputFormat = .binary
+				try? encoder.encode(next).write(to: file, options: .atomic)
+				return loop
+			} catch {
+				if generation != token || Task.isCancelled { throw CancellationError() }
+				if let old, (-7200...0).contains(old.fetched.timeIntervalSinceNow),
+				   let loop = try? decode(old, key: key, cached: true, offline: true) { return loop }
+			}
 		}
+		throw URLError(.resourceUnavailable)
 	}
 
-	private func pruneExpiredCache(now: Date = Date()) {
-		let fm = FileManager.default
-		for file in cachedGifs() where !isGifFresh(file, now: now) {
-			try? fm.removeItem(at: file)
+	static func fresh(_ date: Date, now: Date = Date()) -> Bool {
+		(0..<300).contains(now.timeIntervalSince(date))
+	}
+
+	private func download(_ map: WeatherMap) async throws -> Data {
+		var paths = [map.path]
+		if map.isSatellite { paths.append(map.path.replacingOccurrences(of: "/ei/isae", with: "/ir/isa")) }
+		for path in paths {
+			guard let url = URL(string: "https://sirocco.accuweather.com/\(path).gif") else { break }
+			let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+			let (data, response) = try await session.data(for: request)
+			let status = (response as? HTTPURLResponse)?.statusCode
+			if status == 404 { continue }
+			guard status == 200, response.url?.scheme == "https", response.url?.host == url.host,
+				  data.count <= 4_194_304,
+				  data.starts(with: [71, 73, 70, 56]) else { throw URLError(.badServerResponse) }
+			return data
 		}
+		throw URLError(.fileDoesNotExist)
 	}
 
-	private func isGifFresh(_ file: URL, now: Date = Date()) -> Bool {
-		guard FileManager.default.fileExists(atPath: file.path) else { return false }
-		let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
-			?? Date.distantPast
-		return now.timeIntervalSince(modified) < staleCacheSeconds
+	private func decode(_ record: Record, key: String, cached: Bool, offline: Bool = false) throws -> RadarLoop {
+		var frames: [RadarFrame] = []
+		if WeatherMap.catalog[key] != nil {
+			guard let gif = record.images.first else { throw URLError(.cannotDecodeContentData) }
+			frames = try RadarFrame.decode(gif)
+		} else {
+			guard !record.times.isEmpty, record.times.count == record.images.count else {
+				throw URLError(.cannotDecodeContentData)
+			}
+			for (time, data) in zip(record.times, record.images) {
+				guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+					  let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { throw URLError(.cannotDecodeContentData) }
+				frames.append(RadarFrame(image: image, delay: time == record.times.last ? 0.8 : 0.32, time: time))
+			}
+		}
+		return RadarLoop(key: key, frames: frames, fetched: record.fetched, cached: cached, offline: offline)
 	}
-
-	private let staleCacheSeconds: TimeInterval = 5 * 60
-
 }

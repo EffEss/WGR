@@ -11,6 +11,8 @@ header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin
 #view{color:#ced0da;text-align:center;font-weight:500}
 .tools,.playback,.row,.picker,button{display:flex;align-items:center;gap:5px}
 .tools{justify-self:end}
+header>#tour{justify-self:start;min-width:90px}
+dialog .tools{flex-wrap:wrap}
 button,select{font:600 12px "Segoe UI",system-ui,sans-serif;color:inherit;border:0;background:#2c2d3c;border-radius:4px;height:var(--bar);padding:0 9px;cursor:pointer;white-space:nowrap;justify-content:center}
 button:hover,select:hover{background:#383a4b}
 button[aria-pressed=true]{background:#28404e;color:#b5edfa}

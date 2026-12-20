@@ -137,15 +137,15 @@ Only use a test key for local testing. The production workflow on `master` signs
 
 ### Build for iPhone and iPad
 
-The [iOS build](.github/workflows/ios.yml) creates an unsigned archive for verification. To build locally on a Mac, start at the repository root.
+Open [ios/iDrizzle.xcodeproj](ios/iDrizzle.xcodeproj) with Xcode 26.5 or later. The [unsigned iOS build](.github/workflows/ios.yml) and local builds pack the globe automatically using the included GIF decoder. Simulator builds work without a team or local signing file.
 
-```sh
-python3 prototypes/direct-radar/pack-mobile.py ios/mrww.html
-test -f ios/Local.xcconfig || cp ios/Local.xcconfig.template ios/Local.xcconfig
-open ios/iDrizzle.xcodeproj
-```
+| 3.1 development scheme | Simulator |
+| --- | --- |
+| **iDrizzle** | iPhone, Duo or iPad on a supported runtime |
+| **iDrizzleWatch** | Paired Apple Watch running watchOS 26.5 or later |
+| **iDrizzleClip** | iPhone or Duo, launching directly into the Chicago tour |
 
-Set your Apple development team in `ios/Local.xcconfig` for device builds. Choose the **iDrizzle** scheme. [Apple publishing](docs/PUBLISHING.md) covers signing and distribution of the app and its embedded watch companion.
+For device builds, copy [Local.xcconfig.template](ios/Local.xcconfig.template) to `ios/Local.xcconfig` if needed, then set your team. See [Apple testing and distribution](docs/PUBLISHING.md) for the distinction between this branch and the 3.0 submission.
 
 ### Projection notes
 

@@ -1,419 +1,254 @@
 import SwiftUI
+import Foundation
+import CoreGraphics
 
 struct ContentView: View {
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.isLuminanceReduced) private var dimmed
+    @AppStorage("map") private var selection = "USA"
+    @AppStorage("wind") private var windEnabled = true
+    @State private var picker = false
+    @State private var details = false
+    @State private var loop: RadarLoop?
+    @State private var frame = 0
+    @State private var paused = false
+    @State private var loading = true
+    @State private var failure = false
+    @State private var cacheBytes = 0
+    @State private var refreshID = 0
+    @State private var force = false
+    @State private var forceWind = false
+    @State private var cleared = false
+    @State private var windField: WindField?
+    @State private var windFailed = false
+    @State private var arrows: [[WindArrow]] = []
+    @State private var windTime = Date()
 
-	enum Selection: Equatable {
-		case usa
-		case region(String)
-		case state(String)
-	}
+    private var active: Bool { phase == .active && !dimmed }
+    private var request: String { "\(selection)-\(refreshID)-\(active)" }
+    private var playing: Bool { active && !paused && !picker && !details }
+    private var title: String { RadarService.title(selection) }
 
-	private let service = RadarService.shared
-	private let hitMapper = RadarHitMapper.shared
-	private let primaryRegions = RadarService.regionKeys.filter { $0 != "USA" }
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 6) {
+                    Button { picker = true } label: {
+                        HStack {
+                            Image(systemName: "globe.americas")
+                            Text(title).lineLimit(1).minimumScaleFactor(0.7)
+                            Spacer()
+                            Image(systemName: "chevron.down").font(.caption2)
+                        }
+                        .font(.headline)
+                    }
+                    .accessibilityLabel("Choose map, \(title)")
+                    if let loop {
+                        WatchMap(loop: loop, frame: frame, arrows: currentArrows,
+                                 windTime: windTime, choose: choose)
+                            .id(loop.key)
+                            .overlay { if loading { ProgressView() } }
+                            .task(id: "\(loop.fetched.timeIntervalSince1970)-\(playing)") {
+                                guard playing, loop.frames.count > 1 else { return }
+                                while !Task.isCancelled {
+                                    let delay = loop.frames[frame % loop.frames.count].delay
+                                    do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+                                    frame = (frame + 1) % loop.frames.count
+                                }
+                            }
+                        status(loop)
+                    } else if loading {
+                        ProgressView().frame(height: 85)
+                    } else {
+                        Text(failure ? "Weather unavailable" : "Cache cleared")
+                            .font(.caption).padding(.vertical)
+                    }
+                    HStack(spacing: 5) {
+                        Button { paused.toggle() } label: {
+                            Image(systemName: paused ? "play.fill" : "pause.fill")
+                        }
+                        .accessibilityLabel(paused ? "Play" : "Pause")
+                        .disabled((loop?.frames.count ?? 0) < 2)
+                        Button { windEnabled.toggle() } label: { Image(systemName: "wind") }
+                            .tint(windEnabled ? .teal : .gray)
+                            .accessibilityLabel(windEnabled ? "Hide wind" : "Show wind")
+                        Button {
+                            cleared = false
+                            force = true
+                            forceWind = windEnabled
+                            refreshID += 1
+                        } label: { Image(systemName: "arrow.clockwise") }
+                        .accessibilityLabel("Refresh")
+                        .disabled(loading)
+                    }
+                    if windEnabled && loop != nil {
+                        Text(windCaption).font(.caption2).foregroundStyle(.secondary)
+                    }
+                    Button("Map info") { details = true }.font(.caption)
+                }
+                .padding(.horizontal, 2)
+            }
+            .navigationTitle("iDrizzle")
+        }
+        .sheet(isPresented: $picker) { MapPicker(selection: selection, choose: choose) }
+        .sheet(isPresented: $details) { info }
+        .task(id: request) {
+            guard active, !cleared else { return }
+            await observeMap()
+        }
+        .task(id: "\(request)-\(windEnabled)") {
+            guard active, windEnabled, !cleared else { return }
+            await observeWind()
+        }
+        .task(id: windRequest) {
+            guard windEnabled, active, let loop, let field = windField else { return }
+            let stamp = windTime
+            let projected = await Task.detached(priority: .utility) {
+                // Native grids carry scan times. Sirocco burns its clock into the
+                // GIF, so label those arrows explicitly as latest observations.
+                let times = loop.regional == nil ? [stamp] : loop.frames.map { $0.time ?? stamp }
+                return times.map { WindArrow.project(field, key: loop.key, time: $0) }
+            }.value
+            if !Task.isCancelled { arrows = projected }
+        }
+    }
 
-	@State private var selection: Selection = .usa
-	@State private var radarURL: URL?
-	@State private var status = "Ready"
-	@State private var isLoading = false
-	@State private var cacheText = ""
-	@State private var showingRegionSelector = false
-	@State private var zoomScale: CGFloat = 1.0
-	@State private var zoomAnchor: UnitPoint = .center
-	@State private var panOffset: CGSize = .zero
-	@State private var dragStartOffset: CGSize = .zero
+    private var windRequest: String {
+        "\(active)-\(windEnabled)-\(loop?.key ?? "")-\(windTime.timeIntervalSince1970)-\(loop?.fetched.timeIntervalSince1970 ?? 0)"
+    }
 
-	var body: some View {
-		NavigationStack {
-			ScrollView {
-				VStack(spacing: 8) {
-					radarView
+    private var currentArrows: [WindArrow] {
+        guard windEnabled, !arrows.isEmpty else { return [] }
+        return arrows[frame % arrows.count]
+    }
 
-					Button {
-						showingRegionSelector = true
-					} label: {
-						VStack(spacing: 2) {
-							Text("Radar Level")
-								.font(.caption)
-								.foregroundStyle(.secondary)
-							Text(selectionTitle)
-								.font(.headline)
-								.lineLimit(1)
-								.minimumScaleFactor(0.72)
-						}
-						.frame(maxWidth: .infinity)
-						.padding(.vertical, 10)
-						.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
-						.overlay(alignment: .trailing) {
-							Image(systemName: "chevron.right")
-								.font(.footnote.weight(.semibold))
-								.foregroundStyle(.secondary)
-								.padding(.trailing, 10)
-						}
-					}
-					.buttonStyle(.plain)
+    private var windCaption: String {
+        if windFailed { return currentArrows.isEmpty ? "Wind unavailable" : "Cached wind" }
+        if windField == nil { return "Loading wind…" }
+        if currentArrows.isEmpty { return "No station reports" }
+        return loop?.regional == nil ? "Wind · latest" : "Wind · at scan"
+    }
 
-					HStack {
-						Button {
-							load(force: true)
-						} label: {
-							Label("Refresh", systemImage: "arrow.clockwise")
-						}
-						.disabled(isLoading)
+    private func status(_ loop: RadarLoop) -> some View {
+        let time = loop.frames[frame % loop.frames.count].time
+        let kind = loop.satellite ? "Satellite IR" : "Radar"
+        let label = loop.offline || failure ? "Offline" : loop.cached ? "Cached" : time == nil ? "Fetched" : "Scan"
+        return VStack(spacing: 1) {
+            if loop.key != selection || loop.satellite {
+                Text("\(RadarService.title(loop.key)) · \(kind)").lineLimit(2)
+            }
+            Text("\(label) \((time ?? loop.fetched).formatted(date: .omitted, time: .shortened))")
+                .monospacedDigit().foregroundStyle(loop.offline || failure ? Color.orange : Color.secondary)
+        }.font(.caption2)
+    }
 
-						Button(role: .destructive) {
-							clearCache()
-						} label: {
-							Label("Cache", systemImage: "trash")
-						}
-					}
-					.font(.footnote)
+    private func choose(_ key: String) {
+        picker = false
+        guard key != selection || cleared || failure else { return }
+        selection = key
+        loading = true
+        loop = nil
+        arrows = []
+        frame = 0
+        cleared = false
+        paused = false
+        force = false
+        refreshID += 1
+    }
 
-					Text(status)
-						.font(.caption2)
-						.foregroundStyle(.secondary)
-					if !cacheText.isEmpty {
-						Text(cacheText)
-							.font(.caption2)
-							.foregroundStyle(.tertiary)
-					}
-				}
-				.padding(.horizontal, 4)
-			}
-			.navigationTitle("iDrizzle")
-			.background(Color(red: 13/255, green: 17/255, blue: 23/255))
-		}
-		.sheet(isPresented: $showingRegionSelector) {
-			regionSelectorSheet
-		}
-		.task { load(force: false) }
-	}
+    private func observeMap() async {
+        // A task is scoped to one selection and foreground session. Re-entering
+        // after sleep checks the file's actual age, not the time spent inactive.
+        var forced = force
+        force = false
+        while !Task.isCancelled {
+            loading = true
+            failure = false
+            do {
+                let next = try await RadarService.shared.load(selection, force: forced)
+                guard !Task.isCancelled else { return }
+                if loop?.key != next.key || loop?.fetched != next.fetched {
+                    frame = 0
+                    arrows = []
+                }
+                loop = next
+            } catch {
+                guard !Task.isCancelled else { return }
+                failure = true
+                if let old = loop, old.fetched.timeIntervalSinceNow < -7200 { loop = nil }
+            }
+            loading = false
+            cacheBytes = await RadarService.shared.cacheBytes()
+            let elapsed = -(loop?.fetched.timeIntervalSinceNow ?? 0)
+            let delay: Double = failure || loop?.offline == true ? 60 : max(1, 300 - elapsed)
+            forced = false
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+        }
+    }
 
-	private var selectionTitle: String {
-		switch selection {
-		case .usa:
-			return RadarService.displayName(for: "USA")
-		case .region(let key):
-			return RadarService.displayName(for: key)
-		case .state(let code):
-			return RadarService.displayState(code)
-		}
-	}
+    private func observeWind() async {
+        var forced = forceWind
+        forceWind = false
+        while !Task.isCancelled {
+            do {
+                let field = try await WindService.shared.observations(force: forced)
+                guard !Task.isCancelled else { return }
+                windField = field
+                windFailed = false
+            } catch {
+                guard !Task.isCancelled else { return }
+                windFailed = true
+            }
+            windTime = Date()
+            forced = false
+            do { try await Task.sleep(for: .seconds(windFailed ? 60 : 300)) } catch { return }
+        }
+    }
 
-	private var regionSelectorSheet: some View {
-		NavigationStack {
-			List {
-				Section("Zoom") {
-					navRow(title: RadarService.displayName(for: "USA"), selected: selection == .usa) {
-						selectUSA()
-						showingRegionSelector = false
-					}
-					ForEach(primaryRegions, id: \.self) { key in
-						navRow(title: RadarService.displayName(for: key), selected: selection == .region(key)) {
-							selectRegion(key)
-						}
-					}
-				}
-
-				Section(statesSectionTitle) {
-					if statesForCurrentLevel.isEmpty {
-						Text("Choose a region above, then pick a state.")
-							.font(.caption)
-							.foregroundStyle(.secondary)
-					} else {
-						ForEach(statesForCurrentLevel, id: \.self) { code in
-							Button {
-								selectState(code)
-								showingRegionSelector = false
-							} label: {
-								HStack {
-									VStack(alignment: .leading, spacing: 2) {
-										Text(RadarService.displayState(code))
-											.font(.headline)
-										if let fb = stateFallbackLabel(code) {
-											Text(fb)
-												.font(.caption2)
-												.foregroundStyle(.secondary)
-										}
-									}
-									Spacer()
-									if selection == .state(code) {
-										Image(systemName: "checkmark")
-											.foregroundStyle(.blue)
-									}
-								}
-								.padding(.vertical, 6)
-							}
-							.buttonStyle(.plain)
-						}
-					}
-				}
-			}
-			.navigationTitle("USA → Region → State")
-		}
-	}
-
-	private func navRow(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-		Button(action: action) {
-			HStack {
-				Text(title)
-					.font(.headline)
-				Spacer()
-				if selected {
-					Image(systemName: "checkmark")
-						.foregroundStyle(.blue)
-				}
-			}
-			.padding(.vertical, 8)
-		}
-		.buttonStyle(.plain)
-	}
-
-	private var statesSectionTitle: String {
-		if let region = focusedRegion {
-			return "States in \(RadarService.displayName(for: region))"
-		}
-		return "Select a region to browse states"
-	}
-
-	private var focusedRegion: String? {
-		switch selection {
-		case .region(let region):
-			return region
-		case .state(let state):
-			let navRegion = RadarService.navigationRegion(forState: state)
-			return primaryRegions.contains(navRegion ?? "") ? navRegion : nil
-		case .usa:
-			return nil
-		}
-	}
-
-	private var statesForCurrentLevel: [String] {
-		guard let region = focusedRegion else { return [] }
-		return RadarService.regionStates[region] ?? []
-	}
-
-	private func stateFallbackLabel(_ state: String) -> String? {
-		let key = RadarService.resolvedKey(forState: state)
-		guard key != state else { return nil }
-		return "Shows \(RadarService.displayName(for: key))"
-	}
-
-	@ViewBuilder
-	private var radarView: some View {
-		GeometryReader { geo in
-			ZStack {
-				Color(red: 13/255, green: 17/255, blue: 23/255)
-				if let radarURL {
-					GIFImage(fileURL: radarURL)
-						.scaleEffect(zoomScale, anchor: zoomAnchor)
-						.offset(panOffset)
-				}
-
-				Color.clear
-					.contentShape(Rectangle())
-					.gesture(
-						DragGesture(minimumDistance: 0)
-							.onChanged { value in
-								if zoomScale > 1.01 {
-									panOffset = CGSize(
-										width: dragStartOffset.width + value.translation.width,
-										height: dragStartOffset.height + value.translation.height
-									)
-								}
-							}
-							.onEnded { value in
-								if zoomScale > 1.01 {
-									dragStartOffset = panOffset
-								} else {
-									let x = max(0, min(1, value.location.x / max(1, geo.size.width)))
-									let y = max(0, min(1, value.location.y / max(1, geo.size.height)))
-									handleMapTap(x: x, y: y)
-								}
-							}
-					)
-					.simultaneousGesture(
-						TapGesture(count: 2)
-							.onEnded {
-								if zoomScale > 1.01 {
-									zoomScale = 1.0
-									panOffset = .zero
-									dragStartOffset = .zero
-									zoomAnchor = .center
-								} else {
-									zoomScale = 2.0
-									panOffset = .zero
-									dragStartOffset = .zero
-									zoomAnchor = .center
-								}
-							}
-					)
-
-				Button {
-					selectUSA()
-				} label: {
-					Text("USA")
-						.font(.caption2.bold())
-						.padding(.horizontal, 8)
-						.padding(.vertical, 4)
-						.background(.ultraThinMaterial, in: Capsule())
-				}
-				.buttonStyle(.plain)
-				.padding(6)
-				.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-
-				if isLoading {
-					ProgressView()
-				}
-			}
-		}
-		.aspectRatio(4.0 / 3.0, contentMode: .fit)
-		.clipShape(RoundedRectangle(cornerRadius: 8))
-	}
-
-	private func handleMapTap(x: CGFloat, y: CGFloat) {
-		switch selection {
-		case .usa:
-			if let key = hitMapper.stateForTap(normalizedX: x, normalizedY: y, mode: .usa),
-			   let region = RadarService.navigationRegion(forKey: key),
-			   primaryRegions.contains(region) {
-				selectRegion(region)
-			}
-		case .region(let region):
-			let allowed = Set(RadarService.regionStates[region] ?? [])
-			if let key = hitMapper.stateForTap(normalizedX: x, normalizedY: y, mode: .region(region), allowedStates: allowed) {
-				if RadarService.stateNames[key] != nil {
-					selectState(key)
-				} else if let navRegion = RadarService.navigationRegion(forKey: key), primaryRegions.contains(navRegion) {
-					selectRegion(navRegion)
-				}
-			}
-		case .state(let code):
-			let mode = RadarHitMapper.ProjectionMode.state(RadarService.resolvedKey(forState: code))
-			if let key = hitMapper.stateForTap(normalizedX: x, normalizedY: y, mode: mode) {
-				if RadarService.stateNames[key] != nil {
-					selectState(key)
-				} else if let navRegion = RadarService.navigationRegion(forKey: key), primaryRegions.contains(navRegion) {
-					selectRegion(navRegion)
-				}
-			}
-		}
-	}
-
-	private func resetZoomAndPan() {
-		zoomScale = 1.0
-		zoomAnchor = .center
-		panOffset = .zero
-		dragStartOffset = .zero
-	}
-
-	private func selectUSA() {
-		selection = .usa
-		resetZoomAndPan()
-		load(force: false)
-	}
-
-	private func selectRegion(_ newRegion: String) {
-		selection = .region(newRegion)
-		resetZoomAndPan()
-		load(force: false)
-	}
-
-	private func selectState(_ code: String) {
-		selection = .state(code)
-		resetZoomAndPan()
-		load(force: false)
-	}
-
-	private func currentLoadKey() -> String {
-		switch selection {
-		case .usa:
-			return "USA"
-		case .region(let key):
-			return key
-		case .state(let code):
-			return RadarService.resolvedKey(forState: code)
-		}
-	}
-
-	private func statusLabel() -> String {
-		switch selection {
-		case .usa:
-			return RadarService.displayName(for: "USA")
-		case .region(let key):
-			return RadarService.displayName(for: key)
-		case .state(let code):
-			return RadarService.resolvedLabel(forState: code)
-		}
-	}
-
-	private func load(force: Bool) {
-		let key = currentLoadKey()
-		let label = statusLabel()
-		isLoading = true
-		status = "Loading \(label)…"
-		service.fetchRadarGif(region: key) { result in
-			DispatchQueue.main.async {
-				guard key == currentLoadKey() else { return }
-				switch result {
-				case .success(let url):
-					isLoading = false
-					radarURL = url
-					status = "\(label) · \(timeStamp())"
-					updateCacheText()
-				case .failure:
-					// Mirror HTML loadStateRadar: if a state's own GIF is
-					// unavailable, fall back to its containing region GIF.
-					if case .state(let code) = selection {
-						loadStateFallback(forState: code, label: label)
-					} else {
-						isLoading = false
-						status = "Radar unavailable"
-					}
-				}
-			}
-		}
-	}
-
-	private func loadStateFallback(forState code: String, label: String) {
-		let region = RadarService.fallbackRegion(forState: code)
-		let regionName = RadarService.displayName(for: region)
-		service.fetchRadarGif(region: region) { result in
-			DispatchQueue.main.async {
-				guard case .state(code) = selection else { return }
-				isLoading = false
-				switch result {
-				case .success(let url):
-					radarURL = url
-					status = "\(label) → \(regionName) · \(timeStamp())"
-					updateCacheText()
-				case .failure:
-					status = "Radar unavailable"
-				}
-			}
-		}
-	}
-
-	private func clearCache() {
-		service.clearCache()
-		radarURL = nil
-		status = "Cache cleared"
-		updateCacheText()
-	}
-
-	private func updateCacheText() {
-		let info = service.cacheSize()
-		let kb = String(format: "%.1f", Double(info.bytes) / 1024)
-		cacheText = info.count == 0 ? "" : "\(info.count) GIF\(info.count == 1 ? "" : "s") · \(kb) KB"
-	}
-
-	private func timeStamp() -> String {
-		let f = DateFormatter()
-		f.timeStyle = .short
-		return f.string(from: Date())
-	}
-}
-
-#Preview {
-	ContentView()
+    private var info: some View {
+        NavigationStack {
+            List {
+                Section("Map") {
+                    Text("Double-tap to zoom, then drag. Tap a US region for more detail.")
+                    if let loop {
+                        Text(loop.regional?.credit ?? "AccuWeather Sirocco")
+                        if loop.regional != nil { Text("Map · Natural Earth") }
+                        if loop.key == "EUROPE" {
+                            Link("OPERA data", destination: URL(string: "https://www.eumetnet.eu/observations/weather-radar-network/")!)
+                            Link("CC BY 4.0", destination: URL(string: "https://creativecommons.org/licenses/by/4.0/")!)
+                        }
+                        if loop.satellite { Text("Infrared shows cloud tops. It does not measure rain.") }
+                        Text("\(loop.frames.count) frames · Fetched \(loop.fetched.formatted(date: .abbreviated, time: .shortened))")
+                    }
+                }
+                Section("Downwind · mph") {
+                    HStack {
+                        ForEach([5, 10, 15, 20, 25], id: \.self) { speed in
+                            VStack {
+                                Image(systemName: "arrow.right").foregroundStyle(WindLayer.color(Double(speed)))
+                                Text("\(speed)")
+                            }
+                        }
+                    }
+                    Text("NOAA aviation stations. Circles mean calm. Gaps mean no recent report.")
+                }
+                Button("Clear cache · \(cacheBytes / 1024) KB", role: .destructive) {
+                    cleared = true
+                    loading = false
+                    failure = false
+                    refreshID += 1
+                    loop = nil
+                    arrows = []
+                    cacheBytes = 0
+                    details = false
+                    Task {
+                        await RadarService.shared.clearCache()
+                        await RegionalRadar.clearCache()
+                    }
+                }
+            }
+            .font(.caption2)
+            .navigationTitle("Map info")
+        }
+    }
 }

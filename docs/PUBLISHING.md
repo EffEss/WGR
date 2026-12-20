@@ -1,21 +1,19 @@
 # Publishing iDrizzle to the App Store
 
-This guide covers the full, repeatable process for releasing the Apple platform
-apps. iOS/watchOS releases are automated with GitHub Actions
-([`.github/workflows/ios-release.yml`](../.github/workflows/ios-release.yml)).
+## Testing the 3.1 development branch
 
-`iDrizzle` and `iDrizzleWatch Watch App` now live in **one Xcode project**
-(`ios/iDrizzle.xcodeproj`). The watch target is shipped as an iPhone companion
-watch app and is packaged through the iOS archive via Xcode's
-**Embed Watch Content** relationship.
+The **iDrizzle** scheme embeds two targets. **iDrizzleWatch** runs the native Watch companion. **iDrizzleClip** opens the interactive Chicago tour on iPhone. All three targets use the marketing version and build number from project settings. The 3.0 archive in review is separate.
 
-> **Security note:** all credentials live in GitHub **encrypted repository
-> secrets** (Settings → Secrets and variables → Actions). Nothing secret is ever
-> stored in the repository, so there is nothing to `.gitignore`. The only local
-> file involved is the `.p8` API key, which stays on your Mac and is never
-> committed. No real IDs are printed in this repo.
+Open `ios/iDrizzle.xcodeproj` with Xcode 26.5 or later. Select an installed simulator and run the corresponding scheme. Xcode builds the phone and Clip pages from the same sources with the bundled, MIT-licensed omggif 1.0.10 decoder. The tracked `Drizzle.xcconfig` optionally reads `Local.xcconfig`. A missing team override is fine on a simulator.
 
----
+* **Watch** — choose a paired watchOS 26.5+ simulator. Check USA → North Central → Illinois, double-tap and drag, then try Canada, Europe, India, Japan and Singapore. The Watch requests one region at a time. Regional radar loops show up to six actual observations spanning up to 45 minutes. Other international maps show infrared cloud imagery at the publisher's cadence. If a radar feed fails, an offline label identifies a cached loop or the Watch switches to a labeled satellite view. Sirocco GIFs retain their own printed clocks and show the latest available station wind. Other radar frames use reports available at scan time. The picker remembers the last selection.
+* **Refresh** — tap refresh within five minutes, leave for five minutes and resume, then try again offline. Check the fetch time and image. They must stay together. The source can legitimately return the same scan. Re-enable the network to check recovery.
+* **Clip** — use a simulator without the full app installed. Run **iDrizzleClip**. Stop and replay the flight, rotate the screen, and try Reduce Motion. With Reduce Motion enabled the Clip goes straight to Chicago. The Get iDrizzle button under Info uses the system install overlay. Test that action and real invocation links on a device with a provisioned build. Check that a normal full-app launch still opens the world.
+* **Automated checks** — on macOS run `bash tests/watch.sh` for offline fixtures or `bash tests/watch.sh --live` to also check current regional downloads. The unsigned iOS workflow verifies both embedded products. Rebuild the Sirocco catalog with `python3 ios/pack-watch.py` after changing the globe's source calibrations. The optional `ios/pack-watch-land.py` generator uses Shapely to regenerate the shipped basemaps. Normal builds need no extra Python packages.
+
+### Before distributing 3.1
+
+Use the existing team and app IDs. Register **com.idrizzle.app.Clip** as an App Clip associated with **com.idrizzle.app**, and provision all three targets. Verify the signed parent and Clip entitlements after export. See [Apple's App Clip instructions](https://developer.apple.com/documentation/appclip/creating-an-app-clip-with-xcode). Upload a new build only when ready, then [configure the default experience](https://developer.apple.com/help/app-store-connect/offer-app-clip-experiences/offer-a-default-app-clip-experience/) with an 1800 × 1200 header, subtitle and action. The simulator launch URL is a test input. Public links depend on Apple's configuration and approval.
 
 ## Shipping 3.0.0
 
@@ -23,7 +21,7 @@ The [signed Apple build](https://github.com/EffEss/WGR/actions/runs/50594780684)
 
 Run the unsigned [iOS workflow](../.github/workflows/ios.yml) manually for simulator screenshots. Verify each capture visually before use. Slow simulator launches can cause a capture to show a different region than its filename suggests. On iPhone Duo, open a region on the outer display, unfold, rotate in both directions and close the device. Check that the same region remains visible and playback advances throughout.
 
-For a replacement build, increment `CFBundleVersion` in both Apple targets together. Keep the existing iDrizzle listing for `com.idrizzle.app`. Choose one upload route.
+For a 3.0 replacement build, increment `CFBundleVersion` in both 3.0 Apple targets together. Keep the existing iDrizzle listing for `com.idrizzle.app`. Choose one upload route.
 
 - **From GitHub** run [iOS Release](https://github.com/EffEss/WGR/actions/workflows/ios-release.yml) manually on the verified release commit on `master`. This uses Xcode on a GitHub macOS runner and uploads the signed archive to App Store Connect. Check the signing secrets below first.
 - **From a Mac** follow the [local build steps](../README.md#build-for-iphone-and-ipad), select the iDrizzle scheme and a generic iOS device, then use **Product → Archive**. In Organizer, select **Distribute App → App Store Connect → Upload**.

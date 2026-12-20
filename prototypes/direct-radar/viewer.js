@@ -1,6 +1,23 @@
 async function globe() {
   const $=id=>document.getElementById(id), canvas=document.querySelector('canvas');
   const details=$('details');
+  const launch=new URLSearchParams(location.search);
+  const clip=location.protocol==='app:' && launch.get('clip')==='1';
+  let tourRequested=launch.get('tour')==='chicago', ready=false;
+  if(location.protocol==='app:')addEventListener('drizzle-tour',()=>{
+    if(ready)launchTour();else tourRequested=true;
+  });
+  if(clip){
+    // Keep Stop/Replay directly accessible throughout the Clip. The picker
+    // and the full app's install action remain available under Info.
+    const picker=document.querySelector('.picker'), tour=$('tour');
+    const install=document.createElement('a');
+    install.href='app://local/install';install.textContent='Get iDrizzle';
+    const tools=tour.parentElement;
+    picker.replaceWith(tour);
+    tools.append(picker,install);
+    tour.disabled=true;
+  }
   if(window.chrome?.webview)for(const link of details.querySelectorAll('a')){
     link.target='_blank';link.rel='noopener noreferrer';
   }
@@ -1215,8 +1232,9 @@ async function globe() {
     return new Promise(resolve=>{finishCamera=resolve;cameraAnimation=requestAnimationFrame(step);});
   }
   function setTourButton(active){
-    $('tour').textContent=active?'Stop tour':'Chicago tour';
+    $('tour').textContent=active?'Stop tour':clip?'Replay tour':'Chicago tour';
     $('tour').setAttribute('aria-pressed',String(active));
+    if(clip)$('tour').setAttribute('aria-label',active?'Stop Chicago tour':'Replay Chicago tour');
   }
   function stopTour(){
     if(!tourRun)return;
@@ -1238,7 +1256,10 @@ async function globe() {
     try{
       const feeds=['world','USA','NORTHCENTRAL','IL'];
       annotations.setWind(true);
-      await Promise.all([requestGeography(true),refreshSirocco(feeds),...feeds.map(prepareGif)]);
+      const preload=Promise.all([requestGeography(true),refreshSirocco(feeds),...feeds.map(prepareGif)]);
+      // The Clip can fly over the bundled map while observations arrive.
+      if(clip)await Promise.race([preload,new Promise(resolve=>setTimeout(resolve,1200))]);
+      else await preload;
       for(const {region,camera,duration,turns} of stages){
         if(tourRun!==run)return;
         const completed=await focus(...camera,{duration,turns,deferRefresh:true});
@@ -1346,9 +1367,16 @@ async function globe() {
     else if(e.key==='Escape')stopTour();
   };
   $('region').onchange=e=>{
+    if(clip)details.close();
     stopTour();focus(...positions[e.target.value]);canvas.focus();
   };
   $('tour').onclick=()=>{details.close();chicagoTour().catch(error=>console.warn('Chicago tour',error));};
+  function launchTour(){
+    if(tourRun)return;
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches){
+      details.close();$('region').value='chi';focus(...positions.chi,{duration:1});
+    }else $('tour').click();
+  }
   $('history').onclick=()=>{details.close();europeHistory=!europeHistory;refreshView();};
   $('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pause':'Play';schedule();};
   $('time').oninput=e=>seek(Number(e.target.value));
@@ -1381,8 +1409,9 @@ async function globe() {
   }
   chooseGifs();
   await timeline();
-  if(new URLSearchParams(location.search).get('tour')==='chicago' && !tourRun)
-    chicagoTour().catch(error=>console.warn('Chicago tour',error));
+  ready=true;
+  if(clip)$('tour').disabled=false;
+  if(tourRequested)launchTour();
   refreshSirocco().catch(()=>{});
   setInterval(()=>{
     if(document.hidden)return;
