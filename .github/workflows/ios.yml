@@ -1,75 +1,58 @@
-name: iOS
+name: iOS Duo QA
 on:
   push:
-    branches: ['**']
-    paths: ['ios/**', 'prototypes/direct-radar/**', '.github/workflows/ios.yml']
+    branches: ['ci/ios-duo-3.0.0']
+    paths: ['.github/workflows/ios.yml']
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  build:
-    runs-on: macos-26
+  duo:
+    runs-on: xcode-27
+    timeout-minutes: 12
     env:
-      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Pack the worldwide globe
-        run: python3 prototypes/direct-radar/pack-mobile.py ios/mrww.html
-
-      # Ensure gitignored local signing config exists for Xcode build settings
-      - name: Prepare Local.xcconfig for CI
-        run: |
-          if [ ! -f ios/Local.xcconfig ]; then
-            cp ios/Local.xcconfig.template ios/Local.xcconfig
-          fi
-
-      # Archiving the iDrizzle scheme also builds the embedded iDrizzleWatch
-      # Watch App (via the "Embed Watch Content" phase), so this single build
-      # validates both the iOS app and the watch app.
-      - name: Build
-        run: |
-          xcodebuild -project ios/iDrizzle.xcodeproj \
-            -scheme iDrizzle \
-            -configuration Release \
-            -destination 'generic/platform=iOS' \
-            -archivePath build/iDrizzle.xcarchive \
-            DRIZZLE_DEVELOPMENT_TEAM="" \
-            CODE_SIGN_IDENTITY="-" \
-            CODE_SIGNING_ALLOWED=NO \
-            archive
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: idrizzle-ios
-          path: build/iDrizzle.xcarchive
-
-      - name: Check the globe on iPhone and iPad simulators
-        if: github.event_name == 'workflow_dispatch'
-        timeout-minutes: 24
+          persist-credentials: false
+      - name: Run the production viewer on iPhone Duo
         run: |
           set -euo pipefail
-          devices=$(xcrun simctl list devices available -j | jq '[.devices | to_entries[] | select(.key | contains(".iOS-")) | .value[]]')
-          phone=$(jq -er 'map(select(.name | test("^iPhone .*Pro Max"))) | last.udid' <<< "$devices")
-          tablet=$(jq -er 'map(select(.name | test("^iPad Pro 13"))) | last.udid' <<< "$devices")
+          sw_vers
+          xcodebuild -version
+          xcrun simctl list runtimes
+          xcrun simctl list devices available | grep 'iPhone Duo' || true
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains(".iOS-27-2")) | .value[] | select(.name == "iPhone Duo")] | last.udid // empty')
+          if [ -z "$id" ]; then
+            id=$(xcrun simctl create "iPhone Duo" "iPhone Duo" com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4)
+          fi
+          xcrun simctl boot "$id"
+          python3 prototypes/direct-radar/pack-mobile.py ios/mrww.html
+          cp ios/Local.xcconfig.template ios/Local.xcconfig
           xcodebuild -quiet -project ios/iDrizzle.xcodeproj -scheme iDrizzle \
-            -configuration Release -destination "platform=iOS Simulator,id=$phone" \
+            -configuration Release -destination "platform=iOS Simulator,id=$id" \
             -derivedDataPath build/sim DRIZZLE_DEVELOPMENT_TEAM="" CODE_SIGNING_ALLOWED=NO build
           app=build/sim/Build/Products/Release-iphonesimulator/iDrizzle.app
           test -s "$app/mrww.html"
-          capture() {
-            id="$1"
-            xcrun simctl bootstatus "$id" -b
-            xcrun simctl install "$id" "$app"
-            launch=$(xcrun simctl launch "$id" com.idrizzle.app)
-            sleep 24
-            xcrun simctl io "$id" screenshot "build/$2.png"
-            kill -0 "${launch##* }"
-            xcrun simctl shutdown "$id"
-          }
-          capture "$phone" iphone
-          capture "$tablet" ipad
+          xcrun simctl bootstatus "$id"
+          xcrun simctl install "$id" "$app"
+          launch=$(xcrun simctl launch "$id" com.idrizzle.app)
+          xcrun simctl io "$id" enumerate | tee build/displays.txt
+          xcrun simctl help 2>&1 | grep -Ei 'fold|hinge|pose' || true
+          sleep 22
+          for screen in 1 2; do
+            xcrun simctl io "$id" screenshot --display="$screen" "build/display-$screen.png" || true
+          done
+          sips -g pixelWidth -g pixelHeight build/*.png
+          kill -0 "${launch##* }"
+          xcrun simctl shutdown "$id"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && github.event_name == 'workflow_dispatch'
+        if: always()
         with:
-          name: drizzle-simulators
-          path: build/*.png
+          name: drizzle-duo
+          path: |
+            build/*.png
+            build/displays.txt
