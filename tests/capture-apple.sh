@@ -1,0 +1,76 @@
+#!/bin/bash
+# Run each target on a fresh simulator. The Clip needs an iPhone without the full app.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p build/screenshots
+xcodebuild -version
+xcrun simctl list runtimes
+
+runtime() {
+    xcrun simctl list runtimes -j | jq -r --arg os "$1" '
+        [.runtimes[] | select(.isAvailable and (.identifier | contains("." + $os + "-")))]
+        | sort_by(.version | split(".") | map(tonumber)) | last.identifier // empty'
+}
+
+create() {
+    local type
+    type=$(xcrun simctl list runtimes -j | jq -er --arg id "$1" --arg model "$2" '
+        .runtimes[] | select(.identifier == $id) | .supportedDeviceTypes
+        | map(select(.name | test($model))) | last.identifier')
+    echo "Creating $type on $1" >&2
+    xcrun simctl create "Drizzle $3" "$type" "$1"
+}
+
+phone=$(create "$(runtime iOS)" '^iPhone 1[5-9] Pro$' Phone)
+trap 'xcrun simctl delete "$phone"; if [[ -n "${watch:-}" ]]; then xcrun simctl delete "$watch"; fi' EXIT
+case "${1:-}" in
+    watch)
+        if [[ -z "$(runtime watchOS)" ]]; then xcodebuild -downloadPlatform watchOS; fi
+        watch=$(create "$(runtime watchOS)" '^Apple Watch Ultra' Watch)
+        xcrun simctl pair "$watch" "$phone"
+        xcrun simctl boot "$phone"
+        device=$watch
+        scheme=iDrizzleWatch
+        platform=watchOS
+        app="Release-watchsimulator/iDrizzleWatch Watch App.app"
+        ;;
+    clip)
+        device=$phone
+        scheme=iDrizzleClip
+        platform=iOS
+        app=Release-iphonesimulator/iDrizzleClip.app
+        ;;
+    *) echo 'Usage: bash tests/capture-apple.sh watch|clip' >&2; exit 2 ;;
+esac
+
+xcrun simctl boot "$device"
+xcodebuild -quiet -project ios/iDrizzle.xcodeproj -scheme "$scheme" \
+    -configuration Release -destination "platform=$platform Simulator,id=$device" \
+    -derivedDataPath build/sim DRIZZLE_DEVELOPMENT_TEAM="" CODE_SIGNING_ALLOWED=NO build
+app="build/sim/Build/Products/$app"
+bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
+xcrun simctl bootstatus "$device" -b
+xcrun simctl install "$device" "$app"
+capture() {
+    xcrun simctl io "$device" screenshot "build/screenshots/$1.png"
+    kill -0 "${launch##* }"
+}
+if [[ $1 == watch ]]; then
+    # Launch arguments override AppStorage for this process only.
+    for region in USA IL world EUROPE; do
+        launch=$(xcrun simctl launch --terminate-running-process "$device" "$bundle" -map "$region" -wind YES)
+        sleep 10
+        capture "watch-$region-1"
+        sleep 6
+        capture "watch-$region-2"
+    done
+else
+    launch=$(xcrun simctl launch "$device" "$bundle")
+    # Sample the Clip's actual launch animation and settled live Chicago view.
+    for frame in {01..12}; do
+        sleep 1
+        capture "clip-$frame"
+    done
+    sleep 10
+    capture clip-chicago
+fi

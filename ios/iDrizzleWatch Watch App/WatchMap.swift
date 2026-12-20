@@ -51,7 +51,7 @@ struct WatchMap: View {
                     if scale > 1 { delta = value.translation }
                 }
                 .onEnded { if scale > 1 { pan = clamped($0.translation, in: size) } },
-                including: scale > 1 ? .all : .none)
+                including: scale > 1 ? .all : .subviews)
         }
         .aspectRatio(loop.size.width / loop.size.height, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 6))
