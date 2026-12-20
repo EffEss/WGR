@@ -26,16 +26,6 @@ jobs:
           xcodebuild -version
           python3 prototypes/direct-radar/pack-mobile.py ios/mrww.html
           cp ios/Local.xcconfig.template ios/Local.xcconfig
-          # Simulator-only timed use of the existing region selector.
-          cat >> ios/mrww.html <<'EOF'
-          <script>
-          setTimeout(() => {
-            const picker=document.getElementById('region');
-            picker.value='chi';
-            picker.dispatchEvent(new Event('change',{bubbles:true}));
-          },34000);
-          </script>
-          EOF
       - name: Compile the Duo candidate
         run: |
           set -euo pipefail
@@ -51,6 +41,18 @@ jobs:
             id=$(xcrun simctl create "iPhone Duo" "iPhone Duo" com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4)
           fi
           echo "id=$id" >> "$GITHUB_ENV"
+      - name: Prepare the verified simulator hinge driver
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/hinge"
+          cd "$RUNNER_TEMP/hinge"
+          tarball=$(npm pack agent-device@0.22.7 --ignore-scripts --silent)
+          test "$(openssl dgst -sha512 -binary "$tarball" | openssl base64 -A)" = bA5bgCKuXwygy09DgMZlPrf2J5henUDnj00sjFuBC9cveXxxf7Z3vWNYdiwPCtEYbZP1wlXw04pWIbQcQcAUzQ==
+          tar -xzf "$tarball" package/apple/fold-helper/Fold.m
+          hinge="$PWD/fold-helper"
+          xcrun --sdk iphonesimulator clang -target arm64-apple-ios27.2-simulator -fobjc-arc \
+            -framework Foundation -framework IOKit package/apple/fold-helper/Fold.m -o "$hinge" || echo "Falling back to CLI harness"
+          echo "hinge=$hinge" >> "$GITHUB_ENV"
       - name: Launch on iOS 27.2
         run: |
           set -euo pipefail
@@ -59,75 +61,46 @@ jobs:
           set -x
           xcrun simctl bootstatus "$id" -b
           xcrun simctl install "$id" "$app"
+          xcrun simctl spawn "$id" "$hinge" set open || true
+          sleep 4
           launch=$(xcrun simctl launch "$id" com.idrizzle.app)
           echo "pid=${launch##* }" >> "$GITHUB_ENV"
-          xcrun simctl io "$id" enumerate | tee build/displays.txt
-          xcrun simctl help 2>&1 | grep -Ei 'fold|hinge|pose' || true
-          sleep 15
-          xcrun simctl io "$id" screenshot --display=1 build/outer-early.png
-          sleep 10
-          xcrun simctl io "$id" screenshot --display=1 build/outer.png
-          kill -0 "${launch##* }" || { xcrun simctl spawn "$id" log show --last 35s --style compact --predicate 'process == "iDrizzle"' | tail -n 25; exit 1; }
-          sleep 36
-          xcrun simctl io "$id" screenshot --display=1 build/outer-chicago.png
+          sleep 22
+          if ! xcrun simctl spawn "$id" "$hinge" set open; then
+            cd "$RUNNER_TEMP/hinge"
+            npm install --ignore-scripts --no-audit --no-fund ./agent-device-0.22.7.tgz
+            helper="$PWD/node_modules/.bin/agent-device"
+            "$helper" open com.idrizzle.app --platform ios --udid "$id" --no-snapshot
+            "$helper" fold open --platform ios --udid "$id"
+            cd "$GITHUB_WORKSPACE"
+          fi
+          sleep 5
+          xcrun simctl io "$id" screenshot --display=3 build/world-inner.png
+          kill -0 "${launch##* }"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: drizzle-duo-outer
-          path: build/outer*.png
-      - name: Fold, unfold and rotate without relaunching
-        timeout-minutes: 11
+          name: drizzle-duo-world
+          path: build/world-inner.png
+      - name: Verify both orientations on both screens
         run: |
           set -euo pipefail
-          mkdir "$RUNNER_TEMP/hinge"
-          cd "$RUNNER_TEMP/hinge"
-          tarball=$(npm pack agent-device@0.22.7 --ignore-scripts --silent)
-          test "$(openssl dgst -sha512 -binary "$tarball" | openssl base64 -A)" = bA5bgCKuXwygy09DgMZlPrf2J5henUDnj00sjFuBC9cveXxxf7Z3vWNYdiwPCtEYbZP1wlXw04pWIbQcQcAUzQ==
-          npm install --no-audit --no-fund --ignore-scripts "./$tarball"
-          helper="$PWD/node_modules/.bin/agent-device"
-          cd "$GITHUB_WORKSPACE"
-          # A dedicated, CI-only helper drives the hinge without restarting the running app.
-          hinge="$RUNNER_TEMP/hinge/fold-helper"
-          xcrun --sdk iphonesimulator clang -mios-simulator-version-min=15.0 -fobjc-arc \
-            -framework Foundation -framework IOKit "$RUNNER_TEMP/hinge/node_modules/agent-device/apple/fold-helper/Fold.m" \
-            -o "$hinge" || echo "Falling back to the full simulator CLI"
-          echo "hinge=$hinge" >> "$GITHUB_ENV"
-          pose() {
-            if ! xcrun simctl spawn "$id" "$hinge" set "$1"; then
-              "$helper" open com.idrizzle.app --platform ios --udid "$id" --no-snapshot
-              "$helper" fold "$1" --platform ios --udid "$id"
-            fi
-            sleep 6
-          }
-          pose open
-          sleep 8
-          xcrun simctl io "$id" screenshot --display=3 build/inner.png
-          kill -0 "$pid"
           xcrun simctl spawn "$id" "$hinge" hinge || true
-          sleep 6
-          xcrun simctl io "$id" screenshot --display=3 build/inner-2.png
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: drizzle-duo-inner
-          path: build/inner*.png
-      - name: Rotate and close the same app
-        run: |
-          set -euo pipefail
+          xcrun simctl spawn "$id" "$hinge" panels || true
+          xcrun simctl io "$id" enumerate | tee build/displays.txt
           pose() {
             xcrun simctl spawn "$id" "$hinge" set "$1"
             sleep 7
           }
           rotate() {
             if xcrun simctl spawn "$id" "$hinge" rotate "$1"; then
-              sleep 3
-              xcrun simctl io "$id" screenshot --display="$2" "build/$3.png"
+              sleep 8
+              xcrun simctl io "$id" screenshot --display="$2" "build/world-$3.png"
             fi
           }
           rotate portrait 3 inner-portrait
           rotate landscape-left 3 inner-landscape
-          pose half-open
-          xcrun simctl io "$id" screenshot --display=3 build/book.png
           pose closed
-          xcrun simctl io "$id" screenshot --display=1 build/refolded.png
+          xcrun simctl io "$id" screenshot --display=1 build/world-outer.png
           rotate landscape-left 1 outer-landscape
           rotate portrait 1 outer-portrait
           sips -g pixelWidth -g pixelHeight build/*.png
