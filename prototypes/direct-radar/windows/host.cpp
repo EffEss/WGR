@@ -24,7 +24,7 @@ static HWND window;
 static ComPtr<ICoreWebView2Environment> environment;
 static ComPtr<ICoreWebView2Controller> controller;
 static ComPtr<ICoreWebView2> view;
-static void failure(){MessageBoxW(window,L"Could not open the radar globe. Check that Microsoft Edge WebView2 Runtime is installed.",L"Drizzle Worldwide",MB_ICONERROR);PostQuitMessage(1);}
+static void failure(){MessageBoxW(window,L"Could not open the radar globe. Check that Microsoft Edge WebView2 Runtime is installed.",L"Drizzle",MB_ICONERROR);PostQuitMessage(1);}
 static void resize(){if(controller){RECT r;GetClientRect(window,&r);controller->put_Bounds(r);}}
 static ComPtr<IStream> unpack(int id){
     ComPtr<IStream> stream;
@@ -190,7 +190,7 @@ int WINAPI wWinMain(HINSTANCE module,HINSTANCE,LPWSTR,int show){
     WNDCLASSW wc{};wc.hInstance=module;wc.lpfnWndProc=proc;wc.lpszClassName=L"DrizzleMrww";
     wc.hIcon=LoadIconW(module,MAKEINTRESOURCEW(101));wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);
     RegisterClassW(&wc);
-    window=CreateWindowW(wc.lpszClassName,L"Drizzle Worldwide",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1040,780,nullptr,nullptr,module,nullptr);
+    window=CreateWindowW(wc.lpszClassName,L"Drizzle",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1040,780,nullptr,nullptr,module,nullptr);
     if(!window)return 1;
     ShowWindow(window,show);
     auto hr=CreateCoreWebView2EnvironmentWithOptions(nullptr,profile.c_str(),nullptr,

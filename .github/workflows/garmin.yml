@@ -2,6 +2,7 @@ name: Garmin
 
 on:
   push:
+    branches: ['**']
     paths:
       - 'garmin/**'
       - '.github/workflows/garmin.yml'
@@ -20,7 +21,7 @@ jobs:
         shell: bash
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Guard against committed Program Materials
         run: |
@@ -107,7 +108,7 @@ jobs:
           test -f bin/DRZLD2.prg
 
       - name: Upload Garmin artifacts
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: drizzle-garmin
           path: |

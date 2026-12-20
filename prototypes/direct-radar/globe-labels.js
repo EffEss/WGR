@@ -207,14 +207,18 @@ function globeAnnotations(loadScript, unzip, repaint) {
       for(const city of cities){
         if(city.rank>Math.min(10,rank))break;
         const point=project(city);if(!point)continue;
-        const {x,y}=point,right=x+(city.width??=ctx.measureText(city.name).width)+10;
-        if(x<3||y<11||right>w||y+6>h||boxes.some(b=>x-2<b[2]&&right>b[0]&&y-10<b[3]&&y+6>b[1]))continue;
+        const {x,y}=point,right=x+(city.width??=ctx.measureText(city.name).width)+12;
+        if(x<3||y<11||right>w||y+6>h||boxes.some(b=>x-4<b[2]&&right>b[0]&&y-10<b[3]&&y+6>b[1]))continue;
         const offset=Math.hypot(x/w-.5,y/h-.5);
         ctx.globalAlpha=Math.min(1,Math.max(0,(rank-city.rank-.4*offset)*2.5));
         if(!ctx.globalAlpha)continue;
-        boxes.push([x-2,y-10,right,y+6]);ctx.fillStyle='#f2debb';ctx.fillRect(x-1.5,y-1.5,3,3);
-        ctx.strokeStyle='#13232b';ctx.lineWidth=3;ctx.strokeText(city.name,x+5,y+4);
-        ctx.fillStyle='#f2e7cf';ctx.fillText(city.name,x+5,y+4);
+        boxes.push([x-4,y-10,right,y+6]);
+        // Center the marker on the geographic point, even over a bright echo.
+        const left=Math.round((x-2.5)*dpr)/dpr,top=Math.round((y-2.5)*dpr)/dpr;
+        ctx.fillStyle='#13232b';ctx.fillRect(left-1,top-1,7,7);
+        ctx.fillStyle='#ffebc7';ctx.fillRect(left,top,5,5);
+        ctx.strokeStyle='#13232b';ctx.lineWidth=3;ctx.strokeText(city.name,x+7,y+4);
+        ctx.fillStyle='#f2e7cf';ctx.fillText(city.name,x+7,y+4);
       }
       ctx.globalAlpha=1;
     }

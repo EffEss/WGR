@@ -1,10 +1,14 @@
 async function globe() {
   const $=id=>document.getElementById(id), canvas=document.querySelector('canvas');
   const details=$('details');
+  if(window.chrome?.webview)for(const link of details.querySelectorAll('a')){
+    link.target='_blank';link.rel='noopener noreferrer';
+  }
   $('info').onclick=()=>details.showModal();
   $('close').onclick=()=>details.close();
   details.onclick=e=>{
     const box=details.getBoundingClientRect();
+    if(e.target!==details)return;
     if(e.clientX<box.left || e.clientX>box.right || e.clientY<box.top || e.clientY>box.bottom)details.close();
   };
   const gl=canvas.getContext('webgl',{alpha:false,depth:false,antialias:false});
@@ -1006,7 +1010,8 @@ async function globe() {
     const satellite=displayedGifs.filter(f=>catalog[f.key].mode===3 && satelliteDetail(f.key)>.03).at(-1);
     const infraredTooCoarse=!satellite && !radar && !opera && !tick.india && zoom>=7 &&
       displayedGifs.some(f=>catalog[f.key].mode===3 && satelliteDetail(f.key)<=.03);
-    const sourceLabels={world:'World',eurm:'Europe',eur3:'Europe West',asia:'Asia',afrn:'North Africa',
+    const sourceLabels={NORTHWEST:'Northwest',NORTHCENTRAL:'North Central',NORTHEAST:'Northeast',
+      SOUTHWEST:'Southwest',SOUTHCENTRAL:'South Central',SOUTHEAST:'Southeast',world:'World',eurm:'Europe',eur3:'Europe West',asia:'Asia',afrn:'North Africa',
       afrs:'Southern Africa',nsam:'N. South America',ssam:'S. South America',aust:'Australia',car:'Caribbean',
       mide:'Middle East',india:'India',easia:'East Asia',indo:'Indonesia',canm:'Canada',
       cam:'Central America',mex:'Mexico',nz:'New Zealand',hatl:'Atlantic',epac:'Eastern Pacific',uk:'UK & Ireland'};
@@ -1038,7 +1043,7 @@ async function globe() {
     const cached=sirocco && window.desktopFeeds && Date.now()-lastLiveContact>=420000;
     const area={JAPAN:'Japan',CANADA:'Canada',SINGAPORE:'Singapore',CONUS:'USA',CARIB:'Caribbean',GUAM:'Guam',HAWAII:'Hawaii',ALASKA:'Alaska'};
     const grid=layers.at(-1)?.grid.region;
-    const ground=tick.india?(area[imageRegion] || 'India'):opera?'Europe':grid?(area[grid] || grid):radar?label(radar):'';
+    const ground=tick.india?(area[imageRegion] || 'India'):opera?'Europe':grid?(area[grid] || grid):radar?(zoom<3.5 && displayedGifs.some(f=>f.key==='USA')?'USA':label(radar)):'';
     const mixed=ground && satellite && zoom<1.55;
     $('view').textContent=mixed?'Radar + satellite':ground?ground+' radar':
       satellite?label(satellite)+' satellite':'No coverage';
@@ -1231,9 +1236,12 @@ async function globe() {
       if(tourRun===run){tourRun=null;setTourButton(false);}
     }
   }
+  let sized=false;
   function resize(){
     const ratio=Math.min(devicePixelRatio,2,maxTexture/Math.max(canvas.clientWidth,canvas.clientHeight));
-    canvas.width=Math.max(1,Math.round(canvas.clientWidth*ratio));canvas.height=Math.max(1,Math.round(canvas.clientHeight*ratio));
+    const w=Math.max(1,Math.round(canvas.clientWidth*ratio)),h=Math.max(1,Math.round(canvas.clientHeight*ratio));
+    if(sized && canvas.width===w && canvas.height===h)return;
+    sized=true;canvas.width=w;canvas.height=h;
     gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,weatherTarget);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,canvas.width,canvas.height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
     gl.bindFramebuffer(gl.FRAMEBUFFER,weatherFramebuffer);
@@ -1345,6 +1353,8 @@ async function globe() {
     }catch{/* A malformed snapshot starts at the world view. */}
   }
   addEventListener('resize',resize);resize();
+  // A wrapped label or warning can resize the map without a window resize.
+  new ResizeObserver(resize).observe(canvas);
   if(window.desktopFeeds)requestGeography(true);
   else{
     countryShapes(window.countryBoundaries).then(shapes=>{

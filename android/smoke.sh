@@ -2,12 +2,22 @@
 # Run on a disposable Linux runner with KVM and an Android SDK.
 set -euo pipefail
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-mkdir -p smoke
+export ANDROID_AVD_HOME="$RUNNER_TEMP/drizzle-avds"
+mkdir -p smoke "$ANDROID_AVD_HOME"
 image='system-images;android-36;google_apis;x86_64'
 sdkmanager 'emulator' "$image" > smoke/sdk.log
-echo no | avdmanager create avd -f -n drizzle -k "$image" --device pixel_6
+echo no | avdmanager create avd -f -n drizzle -k "$image" --device pixel_6 -p "$ANDROID_AVD_HOME/drizzle.avd"
+test -s "$ANDROID_AVD_HOME/drizzle.avd/config.ini"
+# Some SDKs write the index under ~/.config even with an explicit device path.
+if [[ ! -s "$ANDROID_AVD_HOME/drizzle.ini" ]]; then
+  printf 'avd.ini.encoding=UTF-8\npath=%s/drizzle.avd\ntarget=android-36\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/drizzle.ini"
+fi
+emulator -list-avds | grep -Fx drizzle
 emulator -avd drizzle -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader > smoke/emulator.log 2>&1 &
+pid=$!
 trap 'adb emu kill || true' EXIT
+sleep 4
+kill -0 "$pid" || { cat smoke/emulator.log; exit 1; }
 timeout 180 adb wait-for-device
 for i in {1..100}; do
   if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
@@ -17,16 +27,27 @@ adb shell input keyevent 82
 adb install artifacts/drizzle-mrww.apk
 start() {
   adb shell am start -W -n com.drizzle.app/.MainActivity
-  sleep 10
+  sleep 18
   adb shell pidof com.drizzle.app
   adb exec-out screencap -p > "smoke/$1.png"
   adb shell dumpsys meminfo com.drizzle.app > "smoke/$1.txt"
 }
 start foreground
+# Select Chicago with the region picker, then check that it survives a stop.
+adb shell input tap 145 145
+sleep 1
+adb shell input keyevent KEYCODE_MOVE_HOME KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_ENTER
+sleep 16
+adb exec-out screencap -p > smoke/region.png
+adb shell dumpsys meminfo com.drizzle.app > smoke/region.txt
 adb shell input keyevent KEYCODE_HOME
 sleep 5
 adb shell dumpsys meminfo com.drizzle.app > smoke/background.txt
 start resumed
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 1
+sleep 6
+adb exec-out screencap -p > smoke/landscape.png
 adb logcat -d -s AndroidRuntime:E chromium:E > smoke/errors.txt
 if grep -q 'FATAL EXCEPTION' smoke/errors.txt; then exit 1; fi
 grep 'TOTAL PSS' smoke/*.txt || true
