@@ -27,69 +27,82 @@ struct ContentView: View {
     private var active: Bool { phase == .active && !dimmed }
     private var request: String { "\(selection)-\(refreshID)-\(active)" }
     private var playing: Bool { active && !paused && !picker && !details }
-    private var title: String { RadarService.title(selection) }
+    private var title: String { RadarService.title(loop?.key ?? selection) }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 6) {
-                    Button { picker = true } label: {
-                        HStack {
-                            Image(systemName: "globe.americas")
-                            Text(title).lineLimit(1).minimumScaleFactor(0.7)
-                            Spacer()
-                            Image(systemName: "chevron.down").font(.caption2)
+        VStack(spacing: 3) {
+            Button { picker = true } label: {
+                HStack(spacing: 4) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 3) {
+                            Text(title).font(.headline)
+                            Image(systemName: "chevron.down").foregroundStyle(.cyan)
                         }
-                        .font(.headline)
-                    }
-                    .accessibilityLabel("Choose map, \(title)")
-                    if let loop {
-                        WatchMap(loop: loop, frame: frame, arrows: currentArrows,
-                                 windTime: windTime, choose: choose)
-                            .id(loop.key)
-                            .overlay { if loading { ProgressView() } }
-                            .task(id: "\(loop.fetched.timeIntervalSince1970)-\(playing)") {
-                                guard playing, loop.frames.count > 1 else { return }
-                                while !Task.isCancelled {
-                                    let delay = loop.frames[frame % loop.frames.count].delay
-                                    do { try await Task.sleep(for: .seconds(delay)) } catch { return }
-                                    frame = (frame + 1) % loop.frames.count
-                                }
-                            }
-                        status(loop)
-                    } else if loading {
-                        ProgressView().frame(height: 85)
-                    } else {
-                        Text(failure ? "Weather unavailable" : "Cache cleared")
-                            .font(.caption).padding(.vertical)
-                    }
-                    HStack(spacing: 5) {
-                        Button { paused.toggle() } label: {
-                            Image(systemName: paused ? "play.fill" : "pause.fill")
+                        if let loop {
+                            Text(loop.satellite ? "Satellite IR" : "Radar").foregroundStyle(.secondary)
                         }
-                        .accessibilityLabel(paused ? "Play" : "Pause")
-                        .disabled((loop?.frames.count ?? 0) < 2)
-                        Button { windEnabled.toggle() } label: { Image(systemName: "wind") }
-                            .tint(windEnabled ? .teal : .gray)
-                            .accessibilityLabel(windEnabled ? "Hide wind" : "Show wind")
-                        Button {
-                            cleared = false
-                            force = true
-                            forceWind = windEnabled
-                            refreshID += 1
-                        } label: { Image(systemName: "arrow.clockwise") }
-                        .accessibilityLabel("Refresh")
-                        .disabled(loading)
                     }
-                    if windEnabled && loop != nil {
-                        Text(windCaption).font(.caption2).foregroundStyle(.secondary)
-                    }
-                    Button("Map info") { details = true }.font(.caption)
+                    Spacer(minLength: 0)
+                    if let loop { status(loop) }
                 }
-                .padding(.horizontal, 2)
+                .font(.caption2)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(.horizontal, 7)
+                .frame(height: 36)
+                .contentShape(Rectangle())
             }
-            .navigationTitle("iDrizzle")
+            .accessibilityHint("Choose map")
+
+            // Bound both axes so even portrait radar grids fit above the controls.
+            Group {
+                if let loop {
+                    WatchMap(loop: loop, frame: frame, arrows: currentArrows,
+                             windTime: windTime, choose: choose)
+                        .id(loop.key)
+                        .overlay { if loading { ProgressView() } }
+                        .task(id: "\(loop.fetched.timeIntervalSince1970)-\(playing)") {
+                            guard playing, loop.frames.count > 1 else { return }
+                            while !Task.isCancelled {
+                                let delay = loop.frames[frame % loop.frames.count].delay
+                                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+                                frame = (frame + 1) % loop.frames.count
+                            }
+                        }
+                } else if loading {
+                    ProgressView()
+                } else {
+                    Text(failure ? "Weather unavailable" : "Cache cleared").font(.caption)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            HStack(spacing: 4) {
+                Button { paused.toggle() } label: {
+                    control(paused ? "play.fill" : "pause.fill")
+                }
+                .accessibilityLabel(paused ? "Play" : "Pause")
+                .disabled((loop?.frames.count ?? 0) < 2)
+                Button { windEnabled.toggle() } label: {
+                    control("wind", active: windEnabled)
+                }
+                .accessibilityLabel(windEnabled ? "Hide wind" : "Show wind")
+                .accessibilityValue(windEnabled ? windCaption : "Off")
+                Button {
+                    cleared = false
+                    force = true
+                    forceWind = windEnabled
+                    refreshID += 1
+                } label: { control("arrow.clockwise") }
+                .accessibilityLabel("Refresh")
+                .disabled(loading)
+                Button { details = true } label: { control("info.circle") }
+                    .accessibilityLabel("Map info")
+            }
+            .padding(.horizontal, 8)
         }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 2)
         .sheet(isPresented: $picker) { MapPicker(selection: selection, choose: choose) }
         .sheet(isPresented: $details) { info }
         .task(id: request) {
@@ -129,17 +142,24 @@ struct ContentView: View {
         return loop?.regional == nil ? "Wind · latest" : "Wind · at scan"
     }
 
+    private func control(_ icon: String, active: Bool = false) -> some View {
+        Image(systemName: icon)
+            .font(.system(size: 16, weight: .medium))
+            .frame(maxWidth: .infinity)
+            .frame(height: 34)
+            .background(active ? Color.teal.opacity(0.55) : Color.white.opacity(0.15),
+                        in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+    }
+
     private func status(_ loop: RadarLoop) -> some View {
         let time = loop.frames[frame % loop.frames.count].time
-        let kind = loop.satellite ? "Satellite IR" : "Radar"
         let label = loop.offline || failure ? "Offline" : loop.cached ? "Cached" : time == nil ? "Fetched" : "Scan"
-        return VStack(spacing: 1) {
-            if loop.key != selection || loop.satellite {
-                Text("\(RadarService.title(loop.key)) · \(kind)").lineLimit(2)
-            }
-            Text("\(label) \((time ?? loop.fetched).formatted(date: .omitted, time: .shortened))")
-                .monospacedDigit().foregroundStyle(loop.offline || failure ? Color.orange : Color.secondary)
-        }.font(.caption2)
+        return VStack(alignment: .trailing, spacing: 0) {
+            Text((time ?? loop.fetched).formatted(date: .omitted, time: .shortened))
+                .monospacedDigit().font(.subheadline)
+            Text(label).foregroundStyle(loop.offline || failure ? Color.orange : Color.secondary)
+        }
     }
 
     private func choose(_ key: String) {
@@ -222,6 +242,7 @@ struct ContentView: View {
                     }
                 }
                 Section("Downwind · mph") {
+                    if windEnabled { Text(windCaption) }
                     HStack {
                         ForEach([5, 10, 15, 20, 25], id: \.self) { speed in
                             VStack {

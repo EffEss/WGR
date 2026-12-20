@@ -28,9 +28,11 @@ create() {
 phone=$(create "$(runtime iOS)" '^iPhone 17 Pro$' Phone)
 trap 'xcrun simctl delete "$phone"; if [[ -n "${watch:-}" ]]; then xcrun simctl delete "$watch"; fi' EXIT
 case "${1:-}" in
-    watch)
+    watch|watch-small)
         if [[ -z "$(runtime watchOS)" ]]; then xcodebuild -downloadPlatform watchOS; fi
-        watch=$(create "$(runtime watchOS)" '^Apple Watch .*49mm' Watch)
+        model='^Apple Watch .*49mm'
+        if [[ $1 == watch-small ]]; then model='^Apple Watch Series 1[0-9] .*42mm'; fi
+        watch=$(create "$(runtime watchOS)" "$model" Watch)
         xcrun simctl pair "$watch" "$phone"
         xcrun simctl boot "$phone"
         device=$watch
@@ -44,28 +46,30 @@ case "${1:-}" in
         platform=iOS
         app=Release-iphonesimulator/iDrizzleClip.app
         ;;
-    *) echo 'Usage: bash tests/capture-apple.sh watch|clip' >&2; exit 2 ;;
+    *) echo 'Usage: bash tests/capture-apple.sh watch|watch-small|clip' >&2; exit 2 ;;
 esac
 
-xcrun simctl bootstatus "$device" -b
+xcrun simctl bootstatus "$device" -b &
+boot=$!
 xcodebuild -quiet -project ios/iDrizzle.xcodeproj -scheme "$scheme" \
     -configuration Release -destination "platform=$platform Simulator,id=$device" \
     -derivedDataPath build/sim DRIZZLE_DEVELOPMENT_TEAM="" CODE_SIGNING_ALLOWED=NO build
 app="build/sim/Build/Products/$app"
 bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
+wait "$boot"
 xcrun simctl install "$device" "$app"
 capture() {
     xcrun simctl io "$device" screenshot "build/screenshots/$1.png"
     kill -0 "${launch##* }"
 }
-if [[ $1 == watch ]]; then
+if [[ $1 == watch* ]]; then
     # Launch arguments override AppStorage for this process only.
     for region in USA IL world EUROPE; do
         launch=$(xcrun simctl launch --terminate-running-process "$device" "$bundle" -map "$region" -wind YES)
         sleep 10
-        capture "watch-$region-1"
+        capture "$1-$region-1"
         sleep 6
-        capture "watch-$region-2"
+        capture "$1-$region-2"
     done
 else
     launch=$(xcrun simctl launch "$device" "$bundle")

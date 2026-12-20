@@ -63,7 +63,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [watch, clip]
+        target: [watch, watch-small, clip]
     runs-on: xcode-27
     timeout-minutes: 20
     env:
