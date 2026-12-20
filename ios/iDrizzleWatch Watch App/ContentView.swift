@@ -27,21 +27,16 @@ struct ContentView: View {
     private var active: Bool { phase == .active && !dimmed }
     private var request: String { "\(selection)-\(refreshID)-\(active)" }
     private var playing: Bool { active && !paused && !picker && !details }
-    private var title: String { RadarService.title(loop?.key ?? selection) }
+    private var title: String {
+        RadarService.title(loop?.key ?? selection) + (loop?.satellite == true ? " IR" : "")
+    }
 
     var body: some View {
         VStack(spacing: 3) {
             Button { picker = true } label: {
                 HStack(spacing: 4) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        HStack(spacing: 3) {
-                            Text(title).font(.headline)
-                            Image(systemName: "chevron.down").foregroundStyle(.cyan)
-                        }
-                        if let loop {
-                            Text(loop.satellite ? "Satellite IR" : "Radar").foregroundStyle(.secondary)
-                        }
-                    }
+                    Text(title).font(.headline)
+                    Image(systemName: "chevron.down").foregroundStyle(.cyan)
                     Spacer(minLength: 0)
                     if let loop { status(loop) }
                 }
@@ -49,12 +44,12 @@ struct ContentView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .padding(.horizontal, 7)
-                .frame(height: 36)
+                .frame(height: 30)
                 .contentShape(Rectangle())
             }
-            .accessibilityHint("Choose map")
+            .accessibilityHint("Choose a map or adjust playback and wind")
 
-            // Bound both axes so even portrait radar grids fit above the controls.
+            // Fit the full extent, including portrait radar grids, below the header.
             Group {
                 if let loop {
                     WatchMap(loop: loop, frame: frame, arrows: currentArrows,
@@ -76,35 +71,13 @@ struct ContentView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            HStack(spacing: 4) {
-                Button { paused.toggle() } label: {
-                    control(paused ? "play.fill" : "pause.fill")
-                }
-                .accessibilityLabel(paused ? "Play" : "Pause")
-                .disabled((loop?.frames.count ?? 0) < 2)
-                Button { windEnabled.toggle() } label: {
-                    control("wind", active: windEnabled)
-                }
-                .accessibilityLabel(windEnabled ? "Hide wind" : "Show wind")
-                .accessibilityValue(windEnabled ? windCaption : "Off")
-                Button {
-                    cleared = false
-                    force = true
-                    forceWind = windEnabled
-                    refreshID += 1
-                } label: { control("arrow.clockwise") }
-                .accessibilityLabel("Refresh")
-                .disabled(loading)
-                Button { details = true } label: { control("info.circle") }
-                    .accessibilityLabel("Map info")
-            }
-            .padding(.horizontal, 8)
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 2)
-        .sheet(isPresented: $picker) { MapPicker(selection: selection, choose: choose) }
-        .sheet(isPresented: $details) { info }
+        .sheet(isPresented: $picker) {
+            MapPicker(selection: selection, choose: choose, controls: controls)
+                .sheet(isPresented: $details) { info }
+        }
         .task(id: request) {
             guard active, !cleared else { return }
             await observeMap()
@@ -142,6 +115,35 @@ struct ContentView: View {
         return loop?.regional == nil ? "Wind · latest" : "Wind · at scan"
     }
 
+    private var controls: some View {
+        HStack(spacing: 4) {
+            Button {
+                paused.toggle()
+                picker = false
+            } label: { control(paused ? "play.fill" : "pause.fill") }
+            .accessibilityLabel(paused ? "Play" : "Pause")
+            .disabled((loop?.frames.count ?? 0) < 2)
+            Button {
+                windEnabled.toggle()
+                picker = false
+            } label: { control("wind", active: windEnabled) }
+            .accessibilityLabel(windEnabled ? "Hide wind" : "Show wind")
+            .accessibilityValue(windEnabled ? windCaption : "Off")
+            Button {
+                cleared = false
+                force = true
+                forceWind = windEnabled
+                refreshID += 1
+                picker = false
+            } label: { control("arrow.clockwise") }
+            .accessibilityLabel("Refresh")
+            .disabled(loading)
+            Button { details = true } label: { control("info.circle") }
+                .accessibilityLabel("Map info")
+        }
+        .buttonStyle(.plain)
+    }
+
     private func control(_ icon: String, active: Bool = false) -> some View {
         Image(systemName: icon)
             .font(.system(size: 16, weight: .medium))
@@ -154,11 +156,13 @@ struct ContentView: View {
 
     private func status(_ loop: RadarLoop) -> some View {
         let time = loop.frames[frame % loop.frames.count].time
+        let clock = (time ?? loop.fetched).formatted(date: .omitted, time: .shortened)
         let label = loop.offline || failure ? "Offline" : loop.cached ? "Cached" : time == nil ? "Fetched" : "Scan"
-        return VStack(alignment: .trailing, spacing: 0) {
-            Text((time ?? loop.fetched).formatted(date: .omitted, time: .shortened))
+        return HStack(spacing: 3) {
+            if loop.offline || failure { Image(systemName: "wifi.slash").foregroundStyle(.orange) }
+            Text(clock)
                 .monospacedDigit().font(.subheadline)
-            Text(label).foregroundStyle(loop.offline || failure ? Color.orange : Color.secondary)
+                .accessibilityLabel("\(label) \(clock)")
         }
     }
 
@@ -262,6 +266,7 @@ struct ContentView: View {
                     arrows = []
                     cacheBytes = 0
                     details = false
+                    picker = false
                     Task {
                         await RadarService.shared.clearCache()
                         await RegionalRadar.clearCache()

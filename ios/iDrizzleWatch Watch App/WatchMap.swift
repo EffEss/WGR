@@ -75,13 +75,17 @@ struct WatchMap: View {
     }
 }
 
-struct MapPicker: View {
+struct MapPicker<Controls: View>: View {
     let selection: String
     let choose: (String) -> Void
+    let controls: Controls
 
     var body: some View {
         NavigationStack {
             List {
+                controls
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
                 Section("Weather radar") {
                     NavigationLink("United States") {
                         List {
