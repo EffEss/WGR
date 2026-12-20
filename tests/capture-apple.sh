@@ -7,21 +7,21 @@ xcodebuild -version
 xcrun simctl list runtimes
 
 runtime() {
+    # Exclude hardware-specific builds such as iOS-27-2-iPhone19-4.
     xcrun simctl list runtimes -j | jq -r --arg os "$1" '
-        [.runtimes[] | select(.isAvailable and (.identifier | contains("." + $os + "-")))]
+        [.runtimes[] | select(.isAvailable and (.identifier | test("SimRuntime[.]" + $os + "(-[0-9]+)+$")))]
         | sort_by(.version | split(".") | map(tonumber)) | last.identifier // empty'
 }
 
 create() {
     local type
-    type=$(xcrun simctl list runtimes -j | jq -er --arg id "$1" --arg model "$2" '
-        .runtimes[] | select(.identifier == $id) | .supportedDeviceTypes
-        | map(select(.name | test($model))) | last.identifier')
+    type=$(xcrun simctl list devicetypes -j | jq -er --arg model "$2" '
+        .devicetypes | map(select(.name | test($model))) | last.identifier') || return 1
     echo "Creating $type on $1" >&2
     xcrun simctl create "Drizzle $3" "$type" "$1"
 }
 
-phone=$(create "$(runtime iOS)" '^iPhone 1[5-9] Pro$' Phone)
+phone=$(create "$(runtime iOS)" '^iPhone 17 Pro$' Phone)
 trap 'xcrun simctl delete "$phone"; if [[ -n "${watch:-}" ]]; then xcrun simctl delete "$watch"; fi' EXIT
 case "${1:-}" in
     watch)
@@ -43,13 +43,12 @@ case "${1:-}" in
     *) echo 'Usage: bash tests/capture-apple.sh watch|clip' >&2; exit 2 ;;
 esac
 
-xcrun simctl boot "$device"
+xcrun simctl bootstatus "$device" -b
 xcodebuild -quiet -project ios/iDrizzle.xcodeproj -scheme "$scheme" \
     -configuration Release -destination "platform=$platform Simulator,id=$device" \
     -derivedDataPath build/sim DRIZZLE_DEVELOPMENT_TEAM="" CODE_SIGNING_ALLOWED=NO build
 app="build/sim/Build/Products/$app"
 bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
-xcrun simctl bootstatus "$device" -b
 xcrun simctl install "$device" "$app"
 capture() {
     xcrun simctl io "$device" screenshot "build/screenshots/$1.png"
