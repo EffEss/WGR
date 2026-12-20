@@ -78,7 +78,7 @@ jobs:
         if: always()
         with:
           name: drizzle-apple-${{ matrix.target }}
-          path: build/screenshots/*.png
+          path: build/screenshots/
           if-no-files-found: warn
 
   screenshots:

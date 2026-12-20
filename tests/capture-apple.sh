@@ -80,4 +80,26 @@ else
     done
     sleep 10
     capture clip-chicago
+
+    # Record a warm launch separately so screenshot requests don't stall the flight.
+    python3 - "$device" "$bundle" <<'PY'
+import signal, subprocess, sys, time
+
+device, bundle = sys.argv[1:]
+sim = ["xcrun", "simctl"]
+with subprocess.Popen(sim + ["io", device, "recordVideo", "--codec=h264", "--force",
+                             "build/screenshots/Chicago-tour.mp4"]) as video:
+    try:
+        time.sleep(2)
+        subprocess.run(sim + ["launch", "--terminate-running-process", device, bundle], check=True)
+        time.sleep(32)
+    finally:
+        video.send_signal(signal.SIGINT)
+        try:
+            video.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            video.kill()
+            raise
+PY
+    test -s build/screenshots/Chicago-tour.mp4
 fi
