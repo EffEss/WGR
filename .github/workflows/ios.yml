@@ -43,15 +43,33 @@ jobs:
           name: idrizzle-ios
           path: build/iDrizzle.xcarchive
 
-      - name: Check the globe on iPhone and iPad simulators
-        if: github.event_name == 'workflow_dispatch'
-        timeout-minutes: 24
+  screenshots:
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        screen: [medium, iphone, ipad]
+    runs-on: xcode-27
+    timeout-minutes: 15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      SCREEN: ${{ matrix.screen }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build and capture simulator views
         run: |
           set -euo pipefail
+          cp ios/Local.xcconfig.template ios/Local.xcconfig
+          python3 prototypes/direct-radar/pack-mobile.py ios/mrww.html
+          xcrun simctl list devices available
           devices=$(xcrun simctl list devices available -j | jq '[.devices | to_entries[] | select(.key | contains(".iOS-")) | .value[]]')
-          phone=$(jq -er 'map(select(.name | test("^iPhone .*Pro Max"))) | last.udid' <<< "$devices")
-          medium=$(jq -er 'map(select(.name | test("^iPhone (1[5-9]) Pro$"))) | last.udid' <<< "$devices")
-          tablet=$(jq -er 'map(select(.name | test("^iPad Pro 13"))) | last.udid' <<< "$devices")
+          case "$SCREEN" in
+            medium) model='^iPhone 1[5-9] Pro$' ;;
+            iphone) model='^iPhone .*Pro Max$' ;;
+            ipad) model='^iPad Pro 13' ;;
+          esac
+          phone=$(jq -er --arg model "$model" 'map(select(.name | test($model))) | last.udid' <<< "$devices")
+          xcrun simctl boot "$phone"
           # Simulator-only automation of the existing region picker. The archive
           # above and the distribution workflow use the original packed page.
           cat >>ios/mrww.html <<'EOF'
@@ -82,13 +100,10 @@ jobs:
             sleep 21
             xcrun simctl io "$id" screenshot "build/$2-chicago.png"
             kill -0 "${launch##* }"
-            xcrun simctl shutdown "$id"
           }
-          capture "$medium" medium
-          capture "$phone" iphone
-          capture "$tablet" ipad
+          capture "$phone" "$SCREEN"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && github.event_name == 'workflow_dispatch'
+        if: always()
         with:
-          name: drizzle-simulators
+          name: drizzle-simulators-${{ matrix.screen }}
           path: build/*.png
