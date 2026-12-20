@@ -18,7 +18,7 @@ The app may cache weather images, data and request URLs on your device for faste
 
 On Android, the app can keep the globe’s position and zoom in memory while it is in the background. Closing the globe’s WebView releases rendering resources but can leave its disk cache intact. To remove all local app data, open **Settings → Apps → Drizzle → Storage → Clear storage** or uninstall the app. Menu names vary by device. On iOS, deleting the app removes its local data.
 
-On Windows, close the app before clearing its WebView2 profile. For portable builds, remove only `Cache\Drizzle` beside `Drizzle.exe`. The parent `Cache` folder may also contain classic Drizzle data. If you share the app, send just the EXE to keep your cached locations private. The published 3.0.0 release stores its profile separately in `%LOCALAPPDATA%\Drizzle-mrww`.
+On Windows, close the app before clearing its WebView2 profile. For portable builds, remove only `Cache\Drizzle` beside `Drizzle.exe`. The parent `Cache` folder may also contain classic Drizzle data. If you share the app, send just the EXE to keep your cached locations private. The original 3.0.0 build stored its profile separately in `%LOCALAPPDATA%\Drizzle-mrww`. The portable update leaves that folder untouched.
 
 ## External links and contact
 

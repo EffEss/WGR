@@ -4,7 +4,7 @@
 
 // Create both levels before WebView2 starts so a file named Cache doesn't
 // trigger a runtime dialog. Classic's profile is in the parent Cache folder.
-inline std::wstring portableProfile(){
+static std::wstring portableProfile(){
     std::wstring path(MAX_PATH,L'\0');
     for(;;){
         const DWORD n=GetModuleFileNameW(nullptr,path.data(),static_cast<DWORD>(path.size()));

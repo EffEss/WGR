@@ -8,7 +8,7 @@ The best*, smallest, worldwide weather application ever made.
 
 <p align="center">
   <strong>Drizzle 3.0 Worldwide</strong><br>
-  <a href="https://github.com/EffEss/WGR/releases/download/v3.0.0/Drizzle.exe">Windows x64 · 842 KiB</a> &nbsp; · &nbsp;
+  <a href="https://github.com/EffEss/WGR/releases/download/windows-3.0.0-portable/Drizzle.exe">Windows x64 · 842.5 KiB</a> &nbsp; · &nbsp;
   <a href="https://github.com/EffEss/WGR/releases/download/v3.0.0/Drizzle_v3.0.0.apk">Android APK · ~908 KiB</a> &nbsp; · &nbsp;
   <a href="https://github.com/EffEss/WGR/releases/tag/v3.0.0">Release notes</a>
 </p>
@@ -70,16 +70,18 @@ Regional sources use different color scales. **Info** identifies the active feed
 
 | Platform | Drizzle 3.0 | Requirements |
 | --- | --- | --- |
-| Windows | `Drizzle.exe` · 861,696 bytes | Windows 10 or 11 x64 with Microsoft Edge WebView2 Runtime |
+| Windows | `Drizzle.exe` · 862,720 bytes | Windows 10 or 11 x64 with Microsoft Edge WebView2 Runtime |
 | Android | `Drizzle_v3.0.0.apk` · about 908 KiB | Android 7 or later with an up-to-date WebView and WebGL |
 | iPhone and iPad | iDrizzle · Xcode build | iOS or iPadOS 16.4 or later |
 | Apple Watch and Garmin | [Original watch viewers](README-classic.md) | No globe update in this release |
 
-Download the [Windows ZIP](https://github.com/EffEss/WGR/releases/download/v3.0.0/Drizzle_v3.0.0.zip) or run the EXE directly. The EXE is unsigned. For Android, the APK is the installable file. Store updates are distributed separately.
+Download the [portable Windows ZIP](https://github.com/EffEss/WGR/releases/download/windows-3.0.0-portable/Drizzle_v3.0.0.zip) or run the EXE directly. The EXE is unsigned. For Android, the APK is the installable file. Store updates are distributed separately.
 
 Internet access supplies new weather. The map, city labels, borders and time zones ship with the app. Available disk cache and offline playback vary by platform. See the [privacy policy](docs/PRIVACY.md).
 
-**Portable Windows builds** keep the WebView2 profile and cached weather in `Cache\Drizzle` beside `Drizzle.exe`. Use a writable folder. Close Drizzle before moving the folder with its cache. Copy just the EXE for a fresh start. The published 3.0.0 release uses `%LOCALAPPDATA%\Drizzle-mrww`, which the portable build leaves untouched.
+**Windows is portable.** Drizzle keeps the WebView2 profile and cached weather in `Cache\Drizzle` beside `Drizzle.exe`. Use a writable folder. Close Drizzle before moving the folder with its cache. Copy just the EXE for a fresh start.
+
+We submitted the original Windows 3.0.0 build to Microsoft for review as a suspected Defender false positive. The [portable update](https://github.com/EffEss/WGR/releases/tag/windows-3.0.0-portable) only changes how Drizzle stores its local data. It leaves the original `%LOCALAPPDATA%\Drizzle-mrww` folder untouched.
 
 ## Where the weather comes from
 
@@ -108,8 +110,8 @@ The original [US viewer](README-classic.md) fit in a 187,392-byte Windows execut
 | Country shapes for land and hit testing | 175,250 |
 | City names, locations and display ranks | 68,332 |
 | Globe, time zones, weather decoding and controls | 94,196 |
-| Windows host, icon, manifest, version and alignment | 139,170 |
-| **Total** | **861,696** |
+| Windows host, icon, manifest, version and alignment | 140,194 |
+| **Total** | **862,720** |
 
 ## Building
 

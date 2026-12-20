@@ -12,12 +12,12 @@
 #include <memory>
 #include <thread>
 #include "WebView2.h"
-#include "portable_profile.h"
 using namespace Microsoft::WRL;
 using std::wstring;
 struct Asset { const wchar_t* path; int id; const wchar_t* mime; };
 struct Feed { const wchar_t* path; const wchar_t* remote; const wchar_t* fallback; };
 #include "routes.h"
+#include "portable_profile.h"
 constexpr wchar_t origin[]=L"https://mrww.local";
 constexpr UINT downloaded=WM_APP+1;
 static HWND window;
