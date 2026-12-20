@@ -23,7 +23,7 @@ if(NOT DRIZZLE_CLASSIC)
     COMMAND "${Python3_EXECUTABLE}" "${GLOBE}/windows/build.py"
             --output "${EXE}" --build-dir "${CMAKE_CURRENT_BINARY_DIR}/mrww-build"
     DEPENDS ${GLOBE_JS} "${GLOBE}/globe.html" "${GLOBE}/imagery/catalog.js"
-            "${GLOBE}/capture-sirocco.py" "${GLOBE}/windows/build.py"
+            "${GLOBE}/pack_assets.py" "${GLOBE}/capture-sirocco.py" "${GLOBE}/windows/build.py"
             "${GLOBE}/windows/version.rc" "${GLOBE}/windows/host.cpp"
             "${CMAKE_SOURCE_DIR}/Assets/mrww.ico" "${CMAKE_SOURCE_DIR}/app.manifest"
             "${WV2_LOADER}" "${WV2_INCLUDE}/WebView2.h"

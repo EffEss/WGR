@@ -10,9 +10,19 @@ function globeAnnotations(loadScript, unzip, repaint) {
   function location(x,y){
     return {sl:Math.sin(x*rad),cl:Math.cos(x*rad),sb:Math.sin(y*rad),cb:Math.cos(y*rad)};
   }
+  function cityRows(bytes){
+    const decoder=new TextDecoder();
+    if(bytes[0]!==0)return JSON.parse(decoder.decode(bytes));
+    const view=new DataView(bytes.buffer),count=view.getUint16(1,true);
+    const names=decoder.decode(bytes.subarray(3+count*5)).split('\0');
+    return names.map((name,i)=>{
+      const start=3+count+4*i;
+      return [bytes[3+i],name,(view.getUint16(start,true)-18000)/100,(view.getUint16(start+2,true)-9000)/100];
+    });
+  }
   function loadCities(){
     cityJob=(window.cityCatalog?Promise.resolve():loadScript('cities.js')).then(async()=>{
-      cities=(await unpack(window.cityCatalog)).map(([rank,name,x,y])=>({rank,name,...location(x,y)}));
+      cities=cityRows(await unzip(window.cityCatalog)).map(([rank,name,x,y])=>({rank,name,...location(x,y)}));
       delete window.cityCatalog; revision++; repaint();
     }).catch(()=>setTimeout(()=>{cityJob=null; repaint();},60000));
   }

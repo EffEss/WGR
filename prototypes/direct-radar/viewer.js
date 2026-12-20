@@ -208,7 +208,14 @@ async function globe() {
     return {cells,all};
   }
   async function countryShapes(payload,precision=100){
-    const data=await unzip(payload);
+    let data=await unzip(payload);
+    // A zero group count marks split byte streams in packaged builds.
+    if(data[0]===0){
+      let first=5,more=first+new DataView(data.buffer).getUint32(1,true),previous=0;
+      const joined=new Uint8Array(data.length-first);
+      for(let i=0;i<joined.length;i++)joined[i]=previous=data[previous&128?more++:first++];
+      data=joined;
+    }
     let offset=0;
     function number(){
       let value=0,shift=0,b;

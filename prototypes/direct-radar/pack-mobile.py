@@ -1,5 +1,8 @@
 """Pack the same live globe for the phone WebViews."""
 import ast
+import base64
+import gzip
+from pack_assets import packed_assets
 import json
 import re
 from pathlib import Path
@@ -20,7 +23,7 @@ boot+='window.siroccoCatalog='+json.dumps(catalog)+';\n'
 def gif_decoder():
     if len(sys.argv)>2:
         return Path(sys.argv[2]).read_text(encoding='utf-8')
-    import base64, hashlib, io, tarfile
+    import hashlib, io, tarfile
     from urllib.request import urlopen
     with urlopen("https://registry.npmjs.org/omggif/-/omggif-1.0.10.tgz",timeout=45) as response:
         package=response.read()
@@ -33,7 +36,8 @@ decoder=gif_decoder()
 feeds=read('windows/feeds.js').replace('await crypto.subtle.digest', 'await globeDigest')
 boot+='\n'.join((read('mobile.js'),decoder,feeds,read('windows/regional.js'))).replace('await fetch(path,{cache:', 'await globeFetch(path,{cache:').replace('caches.open(', 'globalThis.caches?.open(')
 # The packaged build loads these tables from inline scripts instead of browser files.
-details='\n'.join(read(name+'.js') for name in ('cities','country-detail','boundary-lines-detail'))
+details='\n'.join(f'window.{variable}="{base64.b64encode(gzip.compress(payload, compresslevel=9, mtime=0)).decode()}";'
+                  for _, variable, payload in packed_assets())
 def inline(match):
     name=match[1]
     if name in ('country-boundaries.js','boundary-lines-overview.js'):

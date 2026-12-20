@@ -1,9 +1,8 @@
 """Build the x64 globe with the installed Windows SDK, MSVC and WebView2 SDK."""
 import ast
 import argparse
-import base64
 import ctypes as C
-import gzip
+import sys
 import json
 import os
 from pathlib import Path
@@ -13,6 +12,9 @@ import subprocess
 
 HERE = Path(__file__).resolve().parent
 GLOBE = HERE.parent
+sys.path.insert(0, str(GLOBE))
+from pack_assets import packed_assets
+
 ROOT = GLOBE.parents[1]
 OUT = ROOT / "out"
 parser = argparse.ArgumentParser(description=__doc__)
@@ -55,9 +57,8 @@ def textfile(path):
 # Ship one packed representation of each geographic asset. The browser preview's
 # JS/base64/gzip envelope is unnecessary when we can serve raw resource bytes.
 geometry = []
-for name in ("country-detail", "boundary-lines-detail", "cities"):
-    variable, encoded = re.search(r"""window\.(\w+)\s*=\s*['"]([^'"]+)""", textfile(GLOBE / (name+".js"))).groups()
-    asset(name+".bin", gzip.decompress(base64.b64decode(encoded)), "application/octet-stream")
+for name, variable, payload in packed_assets():
+    asset(name+".bin", payload, "application/octet-stream")
     geometry.append(f'window.{variable}="/{name}.bin";')
 
 catalog = json.loads(textfile(GLOBE/"imagery/catalog.js").split("=",1)[1].rstrip(";\r\n"))
@@ -103,7 +104,8 @@ def run(tool,args):
     import shutil
     subprocess.run([shutil.which(tool,path=env["PATH"]),*args],cwd=BUILD,env=env,check=True)
 run("rc.exe",["/nologo","assets.rc"])
-run("cl.exe",["/nologo","/O1","/GL","/EHsc","/MT","/std:c++17","/DUNICODE","/D_UNICODE",
+# The native shell needs neither RTTI nor SIMD dispatch for short URL strings.
+run("cl.exe",["/nologo","/O1","/GR-","/D_USE_STD_VECTOR_ALGORITHMS=0","/GL","/EHsc","/MT","/std:c++17","/DUNICODE","/D_UNICODE",
     "/I"+str(SDK/"include"),"/I"+str(BUILD),str(HERE/"host.cpp"),"assets.res","/Fe:"+str(exe),
     "/link","/LTCG","/OPT:REF","/OPT:ICF","/SUBSYSTEM:WINDOWS","/MANIFEST:EMBED","/MANIFESTINPUT:"+str(ROOT/"app.manifest"),
     "/NODEFAULTLIB:libucrt.lib","ucrt.lib",str(SDK/"x64/WebView2LoaderStatic.lib"),
