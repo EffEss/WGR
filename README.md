@@ -1,26 +1,87 @@
-# Drizzle Worldwide (MRWW)
+# Drizzle
 
 The best*, smallest, worldwide weather application ever made.
 
-![Drizzle Worldwide radar drop with Earth behind it](Assets/appicon_mrww_256.png)
+<p align="center">
+  <img src="Assets/appicon_mrww_256.png" alt="Drizzle's radar drop against the Earth" width="152">
+</p>
 
-Drizzle Worldwide puts recent weather observations on a globe you can rotate and zoom. Follow an Atlantic storm from orbit, then zoom into Illinois to see individual rain bands on the state radar. The verified Windows x64 build fits in one **900 KiB executable (921,600 bytes)**.
+<p align="center">
+  <strong>Drizzle 3.0 Worldwide</strong><br>
+  <a href="https://github.com/EffEss/WGR/releases/download/v3.0.0/Drizzle.exe">Windows x64 · 842 KiB</a> &nbsp; · &nbsp;
+  <a href="https://github.com/EffEss/WGR/releases/download/v3.0.0/Drizzle_v3.0.0.apk">Android APK · ~908 KiB</a> &nbsp; · &nbsp;
+  <a href="https://github.com/EffEss/WGR/releases/tag/v3.0.0">Release notes</a>
+</p>
 
-![World view showing satellite cloud bands over the Atlantic and observed wind arrows](Assets/screenshots/mrww/world.png)
+**Is that rain moving toward me? Which way is the wind blowing?** Drag the globe to your part of the world. Watch the last few scans, then zoom in until you can pick out your town. No ads, accounts, or location permission.
 
-## Running it
+![Drizzle showing an Atlantic cloud band, US radar and wind on the globe](Assets/screenshots/mrww/world.png)
 
-On Windows 10 or 11 x64 with Microsoft Edge WebView2 Runtime installed, open **drizzle-mrww.exe**. Internet access supplies new observations. The executable includes the map, borders, city names, and time-zone lookup. Each user’s downloaded weather is cached under `%LOCALAPPDATA%\Drizzle-mrww` for replay when offline.
+## What it does
 
-Drag to rotate, scroll to zoom, and use **Shift + scroll** or the time slider to scrub the observations. **Chicago tour** turns on wind and flies from the whole Earth through the US and Illinois to Chicago. At regional zoom, timestamps follow the time zone at the center of the screen. Hover over the clock for UTC.
+- **Follow the rain.** Click or tap to zoom. Drag to pan. Scroll or pinch for finer control. Drizzle loads the most detailed available observations as you move.
+- **Replay the last 45 minutes** where the feed provides that much history. Drag the slider or hold **Shift** and scroll to step through scans. The clock follows the center of the map. The footer shows the available history, latest scan and weather data downloaded this session.
+- **Read the wind.** Arrows point downwind and get longer as wind speed increases. Look under **Info** for the mph key, feed times, source links and a guided flight to Chicago.
+- **Check coverage.** The title identifies radar and satellite views. Satellite colors show cloud-top temperature. A cold cloud can pass overhead without dropping any rain.
 
-![Chicago and Lake Michigan showing Illinois radar echoes, city labels, local time and wind arrows](Assets/screenshots/mrww/chicago.png)
+## Screenshots
 
-Wind arrows point downwind. Color and length use the mph legend, with the greatest variation between 5 and 25 mph. The globe draws up to 100 arrows, interpolated from surface stations within 120 km. Reports older than 20 minutes fade out by 75 minutes. A station reading represents conditions around the station; conditions along an individual road can differ.
+### Windows
 
-## Radar coverage and freshness
+| United States · Doppler radar | Chicago · Lake Michigan winds |
+| :---: | :---: |
+| [![US radar](Assets/screenshots/mrww/usa.png)](Assets/screenshots/mrww/usa.png) | [![Chicago city markers and surface winds](Assets/screenshots/mrww/chicago.png)](Assets/screenshots/mrww/chicago.png) |
 
-The globe fetches observations for the region in view. The time slider normally spans up to 45 minutes, depending on the frames the publisher supplies. The displayed timestamp belongs to the observation. A delayed feed can return a successful download with an older scan.
+Zooming in keeps the same globe under the radar. Wind arrows fade in as individual towns come into view.
+
+### Android
+
+<p align="center">
+  <a href="Assets/screenshots/mrww/android.png"><img src="Assets/screenshots/mrww/android.png" alt="Drizzle on a Pixel 6 emulator in portrait" width="27%"></a>
+  <a href="Assets/screenshots/mrww/android-landscape.png"><img src="Assets/screenshots/mrww/android-landscape.png" alt="Drizzle on a Pixel 6 emulator in landscape" width="67%"></a>
+</p>
+
+Rotate the phone for a wider view. The controls stay clear of the camera cutout in both orientations.
+
+### iPhone and iPad
+
+<p align="center">
+  <a href="Assets/screenshots/mrww/iphone.png"><img src="Assets/screenshots/mrww/iphone.png" alt="iDrizzle on an iPhone Pro Max simulator" width="32%"></a>
+  <a href="Assets/screenshots/mrww/ipad.png"><img src="Assets/screenshots/mrww/ipad.png" alt="iDrizzle on a 13-inch iPad Pro simulator" width="52%"></a>
+</p>
+
+The same globe runs on both devices. Select either simulator screenshot to see the full resolution.
+
+### Europe
+
+![OPERA composite showing rain bands across Europe](Assets/screenshots/mrww/europe.png)
+
+Select **Europe** for a quick overview. Zoom closer for the native 1 km grid. Open **Info → 2h Europe** for a longer loop when available. Those grids take more data to load than a US state GIF.
+
+### Japan and Singapore
+
+| Japan · JMA precipitation analysis | Singapore · NEA rain intensity |
+| :---: | :---: |
+| [![Rain across Japan](Assets/screenshots/mrww/japan.png)](Assets/screenshots/mrww/japan.png) | [![Storms around Singapore](Assets/screenshots/mrww/singapore.png)](Assets/screenshots/mrww/singapore.png) |
+
+Regional sources use different color scales. **Info** identifies the active feed and its observation time.
+
+## Running Drizzle
+
+| Platform | Drizzle 3.0 | Requirements |
+| --- | --- | --- |
+| Windows | `Drizzle.exe` · 861,696 bytes | Windows 10 or 11 x64 with Microsoft Edge WebView2 Runtime |
+| Android | `Drizzle_v3.0.0.apk` · about 908 KiB | Android 7 or later with an up-to-date WebView and WebGL |
+| iPhone and iPad | iDrizzle · Xcode build | iOS or iPadOS 16.4 or later |
+| Apple Watch and Garmin | [Original watch viewers](README-classic.md) | No globe update in this release |
+
+Download the [Windows ZIP](https://github.com/EffEss/WGR/releases/download/v3.0.0/Drizzle_v3.0.0.zip) or run the EXE directly. The EXE is unsigned. For Android, the APK is the installable file. Store updates are distributed separately.
+
+Internet access supplies new weather. The map, city labels, borders and time zones ship with the app. Available disk cache and offline playback vary by platform. Windows keeps the WebView profile under `%LOCALAPPDATA%\Drizzle-mrww`. See the [privacy policy](docs/PRIVACY.md).
+
+## Where the weather comes from
+
+The globe displays observations. On a slow or delayed feed, check the source times under **Info**. Wind comes from stations within 120 km. Readings fade after 20 minutes and disappear by 75 minutes. Gaps in the arrows indicate missing observations, even on a windy day.
 
 | View | Source and detail |
 | --- | --- |
@@ -33,33 +94,62 @@ The globe fetches observations for the region in view. The time slider normally 
 | India | IMD MERCYCLO supplies observed CAPPI mosaics at 1 km altitude. The clock shows the frames IMD has published and flags an older latest scan. |
 | Surface wind | Worldwide METAR station observations from the NOAA Aviation Weather Center bulk feed. Arrow coverage follows the available observations. |
 
-![European storm band across central Europe rendered from native 1 km OPERA observations](Assets/screenshots/mrww/europe.png)
+## How it stays small
 
-## Platform status
+One WebGL viewer runs inside WebView2, Android WebView and WKWebView. Drizzle extracts the weather pixels from images and projects them onto a common map. The operating system supplies the browser engine. Weather arrives on demand.
 
-| MRWW target | Build status | Verified artifact size |
-| --- | --- | --- |
-| Windows x64 | Standalone globe built and tested, including live downloads and offline replay | 921,600 bytes (900 KiB) |
-| Android | Globe integration and Actions build pending | Unmeasured |
-| iOS | Globe integration and Actions build pending | Unmeasured |
-| Apple Watch (watchOS) | Watch implementation and Actions build pending | Unmeasured |
-| Garmin Connect IQ | Original Drizzle watch target only | No MRWW artifact |
+The original [US viewer](README-classic.md) fit in a 187,392-byte Windows executable. Worldwide adds 7,342 cities, 258 country or territory entries and 254,785 vertices across the map layers. The build packs the coordinates losslessly. The Windows and Android packages each fit below 1 MB before runtime data and cache.
 
-The existing [Android workflow](.github/workflows/android.yml) and [iOS and watchOS workflow](.github/workflows/ios.yml) build the mobile projects in this repository. The Windows globe has its own renderer entry point and native feed transport. Mobile globe support requires wiring that functionality into each target and verifying its artifact. The [original Drizzle documentation](README-classic.md) covers the earlier viewers, screenshots, and sizes.
+| Inside the Windows EXE | Bytes |
+| --- | ---: |
+| Coastlines, state lines and international borders | 384,748 |
+| Country shapes for land and hit testing | 175,250 |
+| City names, locations and display ranks | 68,332 |
+| Globe, time zones, weather decoding and controls | 94,196 |
+| Windows host, icon, manifest, version and alignment | 139,170 |
+| **Total** | **861,696** |
 
-## Build the Windows globe
+## Building
 
-From the repository root, use Windows x64, Python 3.10 or later, NuGet CLI, and Visual Studio C++ Build Tools with the Windows SDK. The build uses Python’s standard library. Python and the build tools are only needed on the build machine.
+### Windows
+
+Install Visual Studio C++ Build Tools with the Windows SDK and Python 3.10 or later. From the repository root, run the following in PowerShell.
 
 ```powershell
-nuget install Microsoft.Web.WebView2 -Version 1.0.3179.45 -OutputDirectory deps
-python prototypes/direct-radar/windows/build.py
-.\out\drizzle-mrww.exe
+.\build.ps1
+.\out\Drizzle.exe
 ```
 
-The [Windows packager](prototypes/direct-radar/windows/build.py) embeds the shared WebGL viewer and compressed geography as executable resources. WebView2 provides the renderer. Weather frames download on demand, so the size above measures the executable alone. The user profile, runtime, and changing weather cache have separate disk footprints.
+The build script fetches and verifies the WebView2 SDK. Use `.\build.ps1 -Classic` for the earlier flat viewer.
 
-Projection work is documented in the [world calibration notes](docs/world-map-calibration.md), [regional fits](docs/world-map-calibration/regional-projections.json), and [Illinois city-anchor check](prototypes/direct-radar/illinois-calibration.json).
+### Android
+
+The [Android workflow](.github/workflows/android.yml) packs the globe, enables R8 and resource shrinking, and verifies the signatures and contents of the APK and App Bundle. For a local test with JDK 21, Gradle 9.9.4 and the Android SDK installed, run the following.
+
+```sh
+cd android
+python3 -m pip install Pillow==13.0.0
+python3 prepare.py
+gradle -PdrizzleTestSigning=true assembleRelease
+```
+
+Only use a test key for local testing. The production workflow on `master` signs the APK and AAB with the configured upload key. See [Android release checks](docs/ANDROID-RELEASE.md).
+
+### Build for iPhone and iPad
+
+The [iOS build](.github/workflows/ios.yml) creates an unsigned archive for verification. To build locally on a Mac, start at the repository root.
+
+```sh
+python3 prototypes/direct-radar/pack-mobile.py ios/mrww.html
+test -f ios/Local.xcconfig || cp ios/Local.xcconfig.template ios/Local.xcconfig
+open ios/iDrizzle.xcodeproj
+```
+
+Set your Apple development team in `ios/Local.xcconfig` for device builds. Choose the **iDrizzle** scheme. [Apple publishing](docs/PUBLISHING.md) covers signing and distribution of the app and its embedded watch companion.
+
+### Projection notes
+
+The [world calibration notes](docs/world-map-calibration.md), [regional fits](docs/world-map-calibration/regional-projections.json) and [Illinois city anchors](prototypes/direct-radar/illinois-calibration.json) document how source imagery lines up with the globe.
 
 ## Data and credits
 

@@ -17,25 +17,44 @@ watch app and is packaged through the iOS archive via Xcode's
 
 ---
 
-## How a release works
+## Shipping 3.0.0
 
-The GitHub-only v3.0.0 tag is excluded from automatic Apple uploads. The watch viewer remains unchanged.
+The GitHub tag `v3.0.0` is excluded from automatic Apple uploads. The unsigned [iOS workflow](../.github/workflows/ios.yml) checks compilation without submitting anything. The watch companion retains the classic viewer.
 
-Pushing a version tag — or running the **iOS Release** workflow manually from the
-Actions tab — archives the `iDrizzle` scheme (which includes the embedded watch
-app) and uploads once to App Store Connect / TestFlight:
+Use the existing iDrizzle listing for `com.idrizzle.app`. Version 3.0.0 uses build 28.1110 for both the phone and embedded watch app. Check that the build number is still available before uploading.
 
-```sh
-git tag v2.3.0
-git push origin v2.3.0
-```
+Choose one route when ready to upload.
 
-No certificates or provisioning profiles are stored in the repo; CI imports one
-Apple Distribution certificate and then Xcode's `-allowProvisioningUpdates`
-resolves the needed App Store profiles for both `com.idrizzle.app` and
-`com.idrizzle.app.watchkitapp` using the App Store Connect API key.
+- **From GitHub** run [iOS Release](https://github.com/EffEss/WGR/actions/workflows/ios-release.yml) manually on the verified release commit on `master`. This uses Xcode on a GitHub macOS runner and uploads the signed archive to App Store Connect. Check the signing secrets below first.
+- **From a Mac** follow the [local build steps](../README.md#build-for-iphone-and-ipad), select the iDrizzle scheme and a generic iOS device, then use **Product → Archive**. In Organizer, select **Distribute App → App Store Connect → Upload**.
+
+After [processing](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/), select the build on the existing app's 3.0.0 version page. Review screenshots, availability, privacy and metadata before [submitting for review](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-an-app/). The upload alone does not publish the app.
+
+Other version tags matching `v*` currently trigger the signed upload automatically. Avoid pushing a new tag for a test.
 
 ---
+
+## Opening 3.0 alongside an older Mac checkout
+
+If Xcode still shows 2.3.8 and the working tree has local edits, leave that folder intact. Run the following from the root of the original WGR checkout after the 3.0.0 tag is published. Git creates a separate folder for this version. An existing, ignored signing config stays local.
+
+```sh
+(
+  set -e
+  git fetch origin tag v3.0.0
+  git worktree add --detach ../WGR-3.0.0 v3.0.0
+  if [ -f ios/Local.xcconfig ]; then
+    cp ios/Local.xcconfig ../WGR-3.0.0/ios/Local.xcconfig
+  else
+    cp ios/Local.xcconfig.template ../WGR-3.0.0/ios/Local.xcconfig
+  fi
+  cd ../WGR-3.0.0
+  python3 prototypes/direct-radar/pack-mobile.py ios/mrww.html
+  open ios/iDrizzle.xcodeproj
+)
+```
+
+If the team was set only in Xcode's project file, select it for the new checkout or fill in the new local config. Keep the existing bundle IDs. No signing credentials are needed for a simulator build.
 
 ## One-time setup
 
@@ -124,27 +143,14 @@ Connect API key.
 
 ---
 
-## App Store Connect metadata fields
+## App Store Connect checklist
 
-The store listing must be completed for the iOS app record (required even for a free app):
+- Keep the existing listing, companion bundle ID and Weather category.
+- Check App Privacy and the [privacy policy URL](https://github.com/EffEss/WGR/blob/master/docs/PRIVACY.md) against the weather providers and network behavior of this build. Review age rating, accessibility, export compliance and any region-specific requirements.
+- Review **Pricing and Availability** for the [selected storefronts](https://developer.apple.com/help/app-store-connect/manage-your-apps-availability/manage-availability-for-your-app-on-the-app-store/). [China mainland declarations](https://developer.apple.com/help/app-store-connect/manage-compliance-information/view-china-mainland-compliance-information) and territory selection are separate.
+- Use original-resolution iPhone and iPad captures from [the screenshot directory](../Assets/screenshots/mrww) where they meet the [current specifications](https://developer.apple.com/help/app-store-connect/reference/screenshot-specifications/). Verify companion screenshots against the watch app.
+- Review the icon in the archive, confirm the support URL and test the production configuration on a device.
 
-- **App name** and **subtitle** — `iDrizzle`
-- **Primary category** (Weather) and optional secondary category
-- **Description**, **keywords**, **promotional text**, and **support URL**
-- **Privacy policy URL**
-- **App Privacy** questionnaire — this app collects no user data; radar GIFs are fetched anonymously from AccuWeather
-- **Age rating** questionnaire
-- **Pricing & Availability** — Free
-- **Screenshots** for each required device size (6.7"/6.5" iPhone, 12.9" iPad, and Apple Watch) — see [`Assets/screenshots/`](../Assets/screenshots)
-- **App icon** (1024×1024, opaque) — `Assets/appicon_drizzle_1024_opaque.png`
-- **Export compliance** — uses only standard HTTPS, so exempt
-- **Build** selection — auto-populated by the uploaded TestFlight build
+### Suggested release notes
 
----
-
-## Verifying the link without a full release
-
-Trigger the **iOS Release** workflow manually (Actions tab → *iOS Release* →
-*Run workflow*). If any secret is missing or wrong, it fails at the
-archive/upload step with a clear error — letting you confirm the Apple link
-before committing to a real version tag.
+Drizzle now covers the world. Rotate the globe, zoom in to your town and replay recent radar where available. Follow wind arrows from nearby stations, check local scan times and see how much weather data you downloaded. Satellite imagery shows clouds in areas without ground radar.
