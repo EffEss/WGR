@@ -6,13 +6,13 @@
 #include <wininet.h>
 #include <compressapi.h>
 #include <shlwapi.h>
-#include <shlobj.h>
 #include <wrl.h>
 #include <string>
 #include <vector>
 #include <memory>
 #include <thread>
 #include "WebView2.h"
+#include "portable_profile.h"
 using namespace Microsoft::WRL;
 using std::wstring;
 struct Asset { const wchar_t* path; int id; const wchar_t* mime; };
@@ -24,7 +24,17 @@ static HWND window;
 static ComPtr<ICoreWebView2Environment> environment;
 static ComPtr<ICoreWebView2Controller> controller;
 static ComPtr<ICoreWebView2> view;
-static void failure(){MessageBoxW(window,L"Could not open the radar globe. Check that Microsoft Edge WebView2 Runtime is installed.",L"Drizzle",MB_ICONERROR);PostQuitMessage(1);}
+static HRESULT failure(HRESULT hr){
+    const bool cacheError=hr==E_ACCESSDENIED || hr==HRESULT_FROM_WIN32(ERROR_FILE_EXISTS) ||
+        hr==HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS) || hr==HRESULT_FROM_WIN32(ERROR_DIRECTORY) ||
+        hr==HRESULT_FROM_WIN32(ERROR_WRITE_PROTECT);
+    MessageBoxW(window,cacheError
+        ? L"Drizzle needs a writable Cache\\Drizzle folder next to the app. Move the EXE to a folder you can write to and try again."
+        : L"Could not open the radar globe. Check that the app folder is writable and Microsoft Edge WebView2 Runtime is installed.",
+        L"Drizzle",MB_ICONERROR);
+    PostQuitMessage(1);
+    return hr;
+}
 static void resize(){if(controller){RECT r;GetClientRect(window,&r);controller->put_Bounds(r);}}
 static ComPtr<IStream> unpack(int id){
     ComPtr<IStream> stream;
@@ -184,27 +194,28 @@ static LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
 }
 int WINAPI wWinMain(HINSTANCE module,HINSTANCE,LPWSTR,int show){
     if(FAILED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)))return 1;
-    wchar_t path[MAX_PATH];
-    if(FAILED(SHGetFolderPathW(nullptr,CSIDL_LOCAL_APPDATA,nullptr,0,path)))return 1;
-    const wstring profile=wstring(path)+L"\\Drizzle-mrww";
     WNDCLASSW wc{};wc.hInstance=module;wc.lpfnWndProc=proc;wc.lpszClassName=L"DrizzleMrww";
     wc.hIcon=LoadIconW(module,MAKEINTRESOURCEW(101));wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);
     RegisterClassW(&wc);
     window=CreateWindowW(wc.lpszClassName,L"Drizzle",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1040,780,nullptr,nullptr,module,nullptr);
     if(!window)return 1;
     ShowWindow(window,show);
-    auto hr=CreateCoreWebView2EnvironmentWithOptions(nullptr,profile.c_str(),nullptr,
+    const auto profile=portableProfile();
+    auto hr=profile.empty()?E_ACCESSDENIED:CreateCoreWebView2EnvironmentWithOptions(nullptr,profile.c_str(),nullptr,
       Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>([](HRESULT hr,ICoreWebView2Environment* env){
-        if(FAILED(hr)){failure();return hr;}environment=env;
-        return env->CreateCoreWebView2Controller(window,Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
+        if(FAILED(hr))return failure(hr);
+        environment=env;
+        hr=env->CreateCoreWebView2Controller(window,Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
           [](HRESULT hr,ICoreWebView2Controller* ctrl)->HRESULT{
-            if(FAILED(hr)){failure();return hr;}controller=ctrl;ctrl->get_CoreWebView2(&view);resize();
+            if(FAILED(hr))return failure(hr);
+            controller=ctrl;ctrl->get_CoreWebView2(&view);resize();
             view->AddWebResourceRequestedFilter(L"https://mrww.local/*",COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
             view->add_WebResourceRequested(Callback<ICoreWebView2WebResourceRequestedEventHandler>(resource).Get(),nullptr);
             return view->Navigate(L"https://mrww.local/globe.html");
           }).Get());
+        return FAILED(hr)?failure(hr):hr;
       }).Get());
-    if(FAILED(hr))failure();
+    if(FAILED(hr))failure(hr);
     MSG msg{};while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}
     if(controller)controller->Close();view.Reset();controller.Reset();environment.Reset();CoUninitialize();return int(msg.wParam);
 }

@@ -16,7 +16,9 @@ The map shows the area you choose. Drizzle does not request your GPS location or
 
 The app may cache weather images, data and request URLs on your device for faster playback. These records can reveal which areas you viewed. Cached data may remain after the app closes until it is replaced, evicted or cleared. The app does not send your cache to us.
 
-On Android, the app can keep the globe’s position and zoom in memory while it is in the background. Closing the globe’s WebView releases rendering resources but can leave its disk cache intact. To remove all local app data, open **Settings → Apps → Drizzle → Storage → Clear storage** or uninstall the app. Menu names vary by device. On iOS, deleting the app removes its local data. On Windows, close the globe and remove its dedicated `%LOCALAPPDATA%\Drizzle-mrww` profile.
+On Android, the app can keep the globe’s position and zoom in memory while it is in the background. Closing the globe’s WebView releases rendering resources but can leave its disk cache intact. To remove all local app data, open **Settings → Apps → Drizzle → Storage → Clear storage** or uninstall the app. Menu names vary by device. On iOS, deleting the app removes its local data.
+
+On Windows, close the app before clearing its WebView2 profile. For portable builds, remove only `Cache\Drizzle` beside `Drizzle.exe`. The parent `Cache` folder may also contain classic Drizzle data. If you share the app, send just the EXE to keep your cached locations private. The published 3.0.0 release stores its profile separately in `%LOCALAPPDATA%\Drizzle-mrww`.
 
 ## External links and contact
 

@@ -25,6 +25,7 @@ if(NOT DRIZZLE_CLASSIC)
     DEPENDS ${GLOBE_JS} "${GLOBE}/globe.html" "${GLOBE}/imagery/catalog.js"
             "${GLOBE}/pack_assets.py" "${GLOBE}/capture-sirocco.py" "${GLOBE}/windows/build.py"
             "${GLOBE}/windows/version.rc" "${GLOBE}/windows/host.cpp"
+            "${GLOBE}/windows/portable_profile.h"
             "${CMAKE_SOURCE_DIR}/Assets/mrww.ico" "${CMAKE_SOURCE_DIR}/app.manifest"
             "${WV2_LOADER}" "${WV2_INCLUDE}/WebView2.h"
     COMMENT "Building Drizzle Worldwide for Windows x64"

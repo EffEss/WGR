@@ -77,7 +77,9 @@ Regional sources use different color scales. **Info** identifies the active feed
 
 Download the [Windows ZIP](https://github.com/EffEss/WGR/releases/download/v3.0.0/Drizzle_v3.0.0.zip) or run the EXE directly. The EXE is unsigned. For Android, the APK is the installable file. Store updates are distributed separately.
 
-Internet access supplies new weather. The map, city labels, borders and time zones ship with the app. Available disk cache and offline playback vary by platform. Windows keeps the WebView profile under `%LOCALAPPDATA%\Drizzle-mrww`. See the [privacy policy](docs/PRIVACY.md).
+Internet access supplies new weather. The map, city labels, borders and time zones ship with the app. Available disk cache and offline playback vary by platform. See the [privacy policy](docs/PRIVACY.md).
+
+**Portable Windows builds** keep the WebView2 profile and cached weather in `Cache\Drizzle` beside `Drizzle.exe`. Use a writable folder. Close Drizzle before moving the folder with its cache. Copy just the EXE for a fresh start. The published 3.0.0 release uses `%LOCALAPPDATA%\Drizzle-mrww`, which the portable build leaves untouched.
 
 ## Where the weather comes from
 
@@ -121,6 +123,8 @@ Install Visual Studio C++ Build Tools with the Windows SDK and Python 3.10 or la
 ```
 
 The build script fetches and verifies the WebView2 SDK. Use `.\build.ps1 -Classic` for the earlier flat viewer.
+
+To check portable storage without launching the viewer, run `python prototypes/direct-radar/windows/test_portable.py` from an x64 Visual Studio Developer PowerShell.
 
 ### Android
 
