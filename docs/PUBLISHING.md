@@ -19,16 +19,16 @@ watch app and is packaged through the iOS archive via Xcode's
 
 ## Shipping 3.0.0
 
-The GitHub tag `v3.0.0` is excluded from automatic Apple uploads. The unsigned [iOS workflow](../.github/workflows/ios.yml) checks compilation without submitting anything. The watch companion retains the classic viewer.
+The [signed Apple build](https://github.com/EffEss/WGR/actions/runs/50594780684) for iDrizzle 3.0.0 is **28.1111** for both the phone and its embedded watch app. [Commit a187be1](https://github.com/EffEss/WGR/commit/a187be1ae2faa4387f405ceec995ab9bdc7e5f49) includes the worldwide phone icon, resizable iPhone Duo window and default transport security. The watch companion retains the classic viewer. The earlier Windows and Android tag `v3.0.0` predates these Apple changes and was excluded from automatic Apple uploads.
 
-Use the existing iDrizzle listing for `com.idrizzle.app`. Version 3.0.0 uses build 28.1110 for both the phone and embedded watch app. Check that the build number is still available before uploading.
+Run the unsigned [iOS workflow](../.github/workflows/ios.yml) manually for simulator screenshots. Verify each capture visually before use. Slow simulator launches can cause a capture to show a different region than its filename suggests. On iPhone Duo, open a region on the outer display, unfold, rotate in both directions and close the device. Check that the same region remains visible and playback advances throughout.
 
-Choose one route when ready to upload.
+For a replacement build, increment `CFBundleVersion` in both Apple targets together. Keep the existing iDrizzle listing for `com.idrizzle.app`. Choose one upload route.
 
 - **From GitHub** run [iOS Release](https://github.com/EffEss/WGR/actions/workflows/ios-release.yml) manually on the verified release commit on `master`. This uses Xcode on a GitHub macOS runner and uploads the signed archive to App Store Connect. Check the signing secrets below first.
 - **From a Mac** follow the [local build steps](../README.md#build-for-iphone-and-ipad), select the iDrizzle scheme and a generic iOS device, then use **Product → Archive**. In Organizer, select **Distribute App → App Store Connect → Upload**.
 
-After [processing](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/), select the build on the existing app's 3.0.0 version page. Review screenshots, availability, privacy and metadata before [submitting for review](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-an-app/). The upload alone does not publish the app.
+After [processing](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/), select the build on the existing app's version page. Check **Manually release this version**, screenshots, availability, privacy and metadata before [submitting for review](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-an-app/). Approval then leaves the build waiting for a separate release action.
 
 Other version tags matching `v*` currently trigger the signed upload automatically. Avoid pushing a new tag for a test.
 
@@ -36,19 +36,19 @@ Other version tags matching `v*` currently trigger the signed upload automatical
 
 ## Opening 3.0 alongside an older Mac checkout
 
-If Xcode still shows 2.3.8 and the working tree has local edits, leave that folder intact. Run the following from the root of the original WGR checkout after the 3.0.0 tag is published. Git creates a separate folder for this version. An existing, ignored signing config stays local.
+If Xcode still shows 2.3.8 and the working tree has local edits, leave that folder intact. Run the following from the original WGR checkout to open the exact 28.1111 source in a new folder. An existing, ignored signing config stays local.
 
 ```sh
 (
   set -e
-  git fetch origin tag v3.0.0
-  git worktree add --detach ../WGR-3.0.0 v3.0.0
+  git fetch origin a187be1ae2faa4387f405ceec995ab9bdc7e5f49
+  git worktree add --detach ../WGR-3.0.0-28.1111 a187be1ae2faa4387f405ceec995ab9bdc7e5f49
   if [ -f ios/Local.xcconfig ]; then
-    cp ios/Local.xcconfig ../WGR-3.0.0/ios/Local.xcconfig
+    cp ios/Local.xcconfig ../WGR-3.0.0-28.1111/ios/Local.xcconfig
   else
-    cp ios/Local.xcconfig.template ../WGR-3.0.0/ios/Local.xcconfig
+    cp ios/Local.xcconfig.template ../WGR-3.0.0-28.1111/ios/Local.xcconfig
   fi
-  cd ../WGR-3.0.0
+  cd ../WGR-3.0.0-28.1111
   python3 prototypes/direct-radar/pack-mobile.py ios/mrww.html
   open ios/iDrizzle.xcodeproj
 )
@@ -133,9 +133,9 @@ One-time setup:
    base64 -i ~/Desktop/distribution.p12 | pbcopy
    ```
 
-Xcode then manages provisioning profiles for both bundle IDs (`com.idrizzle.app`
-and `com.idrizzle.app.watchkitapp`) during CI archive/export using the App Store
-Connect API key.
+CI creates an unsigned archive. Xcode uses the distribution identity and App Store
+Connect API key during export to sign both `com.idrizzle.app` and
+`com.idrizzle.app.watchkitapp` and manage their provisioning profiles.
 
 > The GitHub Action authenticates to Apple **solely** through these secrets.
 > It does not use Xcode's GitHub connection or your Apple ID login — the CI runner

@@ -8,7 +8,7 @@ name: iOS Release
 # secrets listed in docs/PUBLISHING.md.
 on:
   push:
-    tags: ['v*', '!v3.0.0']  # This release is GitHub and Android only.
+    tags: ['v*', '!v3.0.0']  # The 3.0.0 Apple build was uploaded separately.
   workflow_dispatch:
 
 jobs:
