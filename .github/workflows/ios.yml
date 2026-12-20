@@ -1,7 +1,8 @@
 name: iOS
 on:
   push:
-    paths: ['ios/**', 'Assets/radar-map.html', 'Assets/us-states.geo.json', 'Assets/appicon_drizzle_1024_opaque.png']
+    branches: ['**']
+    paths: ['ios/**', 'prototypes/direct-radar/**', '.github/workflows/ios.yml']
   workflow_dispatch:
 
 jobs:
@@ -10,14 +11,10 @@ jobs:
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Pack MRWW globe
-        if: github.ref_name == 'mr-worldwide'
-        run: |
-          decoder=$(mktemp -d)
-          npm install --prefix "$decoder" --ignore-scripts --no-audit omggif@1.0.10
-          python3 prototypes/direct-radar/pack-mobile.py Assets/radar-map.html "$decoder/node_modules/omggif/omggif.js"
+      - name: Pack the worldwide globe
+        run: python3 prototypes/direct-radar/pack-mobile.py ios/mrww.html
 
       # Ensure gitignored local signing config exists for Xcode build settings
       - name: Prepare Local.xcconfig for CI
@@ -41,7 +38,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             archive
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: idrizzle-ios
           path: build/iDrizzle.xcarchive

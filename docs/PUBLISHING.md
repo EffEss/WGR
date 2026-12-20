@@ -19,6 +19,8 @@ watch app and is packaged through the iOS archive via Xcode's
 
 ## How a release works
 
+The GitHub-only v3.0.0 tag is excluded from automatic Apple uploads. The watch viewer remains unchanged.
+
 Pushing a version tag — or running the **iOS Release** workflow manually from the
 Actions tab — archives the `iDrizzle` scheme (which includes the embedded watch
 app) and uploads once to App Store Connect / TestFlight:

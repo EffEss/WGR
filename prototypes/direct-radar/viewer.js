@@ -59,7 +59,6 @@ async function globe() {
       return vec4(echo.rgb*alpha,alpha);
     }
     void main(){
-      if(mode>6.5){gl_FragColor=texture2D(weatherResult,gl_FragCoord.xy/screen);return;}
       vec2 p=(2.*gl_FragCoord.xy-screen)/(min(screen.x,screen.y)*zoom);
       float d=dot(p,p);
       if(d>1.){if(mode>.5)discard;gl_FragColor=vec4(.043,.067,.094,1.);return;}
@@ -70,7 +69,8 @@ async function globe() {
       if(mode<.5){
         float land=clamp((terrainAt(baseUv,geo).r*255.-20.)/41.,0.,1.);
         vec3 base=mix(vec3(21.,55.,83.),vec3(125.,108.,88.),land)/255.;
-        gl_FragColor=vec4(base*(.78+.22*z),1.);return;
+        vec4 wx=texture2D(weatherResult,gl_FragCoord.xy/screen);
+        gl_FragColor=vec4(wx.rgb+base*(.78+.22*z)*(1.-wx.a),1.);return;
       }
       if(mode>5.5){
         vec2 uv;
@@ -174,19 +174,27 @@ async function globe() {
       .pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
   }
   const boundaries={
-    countries:[],
+    countries:null,
     states:window.__US_STATES_GEOJSON__.features.flatMap(({geometry:g,properties:p})=>g?
       [{name:p.name,polygons:g.type==='Polygon'?[g.coordinates]:g.coordinates}]:[])
   };
   function prepareBoundaries(features){
-    return features.map(({name,polygons})=>({name,polygons:polygons.map(rings=>{
-      const bounds=[180,90,-180,-90];
+    const cells=new Map(),all=[];
+    for(const {name,polygons} of features)for(const rings of polygons){
+      const bounds=[180,90,-180,-90],shape={name,bounds,rings};
       for(const [x,y] of rings[0]){
         bounds[0]=Math.min(bounds[0],x);bounds[1]=Math.min(bounds[1],y);
         bounds[2]=Math.max(bounds[2],x);bounds[3]=Math.max(bounds[3],y);
       }
-      return {bounds,rings};
-    })}));
+      all.push(shape);
+      for(let y=Math.floor(bounds[1]/5);y<=Math.floor(bounds[3]/5);y++)
+        for(let x=Math.floor(bounds[0]/5);x<=Math.floor(bounds[2]/5);x++){
+          const key=y*100+x;
+          if(!cells.has(key))cells.set(key,[]);
+          cells.get(key).push(shape);
+        }
+    }
+    return {cells,all};
   }
   async function countryShapes(payload,precision=100){
     const data=await unzip(payload);
@@ -224,28 +232,33 @@ async function globe() {
     uniform vec2 aspect;
     uniform vec4 camera;
     varying float facing;
+    varying vec2 screenPos;
     void main(){
       float x=position.x*camera.y-position.z*camera.x;
       float middle=position.x*camera.x+position.z*camera.y;
       float y=position.y*camera.w-middle*camera.z;
       facing=middle*camera.w+position.y*camera.z;
-      gl_Position=vec4(vec2(x,y)*aspect,0.,1.);
+      screenPos=vec2(x,y)*aspect;
+      gl_Position=vec4(screenPos,0.,1.);
     }`,screenProgram);
   shader(gl.FRAGMENT_SHADER,`
     precision mediump float;
     uniform float strength;
     varying float facing;
+    varying vec2 screenPos;
     void main(){
       if(facing<0.)discard;
-      gl_FragColor=vec4(.54,.92,1.,strength*smoothstep(0.,.12,facing));
+      float focus=1.-.32*smoothstep(.5,1.3,length(screenPos));
+      gl_FragColor=vec4(.54,.92,1.,focus*strength*smoothstep(0.,.18,facing));
     }`,screenProgram);
   gl.linkProgram(screenProgram);
   if(!gl.getProgramParameter(screenProgram,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(screenProgram));
   const lineLocations=Object.fromEntries(['aspect','camera','strength'].map(n=>[n,gl.getUniformLocation(screenProgram,n)]));
   const linePosition=gl.getAttribLocation(screenProgram,'position');
   function boundaryMesh(paths){
-    const points=[],seen=new Set();
-    function push(x,y){
+    // Pack nearby line segments together so a close-up submits only visible cells.
+    const cells=new Map(),ranges=[];
+    function push(points,x,y){
       const c=Math.cos(y*rad);
       points.push(Math.sin(x*rad)*c,Math.sin(y*rad),Math.cos(x*rad)*c);
     }
@@ -253,21 +266,31 @@ async function globe() {
       for(let i=1;i<path.length;i++){
         const a=path[i-1],b=path[i];
         if(Math.abs(a[0]-b[0])>180 || (Math.abs(a[0])>=179.99 && a[0]===b[0]))continue;
-        const keys=[a.join(','),b.join(',')].sort(),key=keys.join('/');
-        if(seen.has(key))continue;
-        seen.add(key);
         // Preserve long geographic parallels on the sphere. A straight segment
         // between distant projected endpoints can move the border at close zoom.
         const dx=b[0]-a[0],dy=b[1]-a[1];
         const count=Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))/.22));
         for(let j=0;j<count;j++){
-          push(a[0]+dx*j/count,a[1]+dy*j/count);
-          push(a[0]+dx*(j+1)/count,a[1]+dy*(j+1)/count);
+          const x=a[0]+dx*j/count,y=a[1]+dy*j/count;
+          const col=Math.floor(x/10),row=Math.floor(y/10),key=row*40+col;
+          if(!cells.has(key)){
+            const l=(col*10+5)*rad,b=(row*10+5)*rad;
+            cells.set(key,{x:Math.sin(l)*Math.cos(b),y:Math.sin(b),z:Math.cos(l)*Math.cos(b),points:[]});
+          }
+          const {points}=cells.get(key);
+          push(points,x,y);
+          push(points,a[0]+dx*(j+1)/count,a[1]+dy*(j+1)/count);
         }
       }
-    const buffer=gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(points),gl.STATIC_DRAW);
-    return {buffer,count:points.length/3};
+    const buffer=gl.createBuffer(),points=new Float32Array([...cells.values()].reduce((n,c)=>n+c.points.length,0));
+    let offset=0;
+    for(const {x,y,z,points:part} of cells.values()){
+      points.set(part,offset);
+      ranges.push({x,y,z,start:offset/3,count:part.length/3});
+      offset+=part.length;
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,points,gl.STATIC_DRAW);
+    return {buffer,count:points.length/3,ranges};
   }
   async function sharedBoundaryMeshes(payload){
     const groups=await countryShapes(payload,1000);
@@ -281,6 +304,10 @@ async function globe() {
     gu:[144.8,13.4,16],hi:[-157,21,12],ak:[-151,63,6],cam:[-89.6,20.2,8],car:[-70,19,7]};
   const snapshotCatalog=window.siroccoCatalog;
   const catalog={...snapshotCatalog};
+  const entries=Object.entries(snapshotCatalog);
+  const satellites=entries.filter(([key,f])=>key!=='world' && f.mode===3);
+  const sectors=entries.filter(([,f])=>f.mode===4 && f.center);
+  const statesByName=new Map(entries.filter(([,f])=>f.mode===5).map(([key,f])=>[f.name,key]));
   const gifTextures=new Map(), gifJobs=new Map(), gifBytes=new Map();
   const livePayloads=new Map(), liveChecks=new Map(), retiredTextures=[];
   let lastLiveContact=0;
@@ -294,9 +321,12 @@ async function globe() {
     return inside;
   }
   function placeAt(features,x,y){
-    return features.find(f=>f.polygons.some(({bounds:[west,south,east,north],rings:[outer,...holes]})=>
-      x>=west && x<=east && y>=south && y<=north && withinRing(x,y,outer) &&
-      !holes.some(ring=>withinRing(x,y,ring))))?.name || '';
+    const nearby=features?.cells.get(Math.floor(y/5)*100+Math.floor(x/5));
+    if(nearby)for(const {bounds:b,rings,name} of nearby){
+      if(x<b[0] || x>b[2] || y<b[1] || y>b[3])continue;
+      if(withinRing(x,y,rings[0]) && !rings.some((ring,i)=>i && withinRing(x,y,ring)))return name;
+    }
+    return '';
   }
   const stateRedirects={
     Connecticut:'NY',Delaware:'VA',Massachusetts:'NY',Maryland:'VA',Maine:'NH',
@@ -305,7 +335,7 @@ async function globe() {
   function nearestCoastalState(x,y){
     const latitudeScale=Math.cos(y*rad);
     let closest=.95,name='';
-    for(const feature of boundaries.states)for(const {bounds,rings} of feature.polygons){
+    for(const {name:state,bounds,rings} of boundaries.states.all){
       if(x<bounds[0]-2 || x>bounds[2]+2 || y<bounds[1]-1 || y>bounds[3]+1)continue;
       for(let i=1;i<rings[0].length;i++){
         const [ax,ay]=rings[0][i-1], [bx,by]=rings[0][i];
@@ -313,13 +343,13 @@ async function globe() {
         const px=(x-ax)*latitudeScale,py=y-ay;
         const t=clamp((px*vx+py*vy)/(vx*vx+vy*vy || 1),0,1);
         const distance=Math.hypot(px-t*vx,py-t*vy);
-        if(distance<closest){closest=distance;name=feature.name;}
+        if(distance<closest){closest=distance;name=state;}
       }
     }
     return name;
   }
   let [lon,lat,zoom]=positions.world, archiveTicks=[],europeTicks=[],ticks=[],index=0,playing=true,clock,revision=0;
-  let raf=0,layers=[],active=new Set(),displayedTick=null,displayedGifs=[],coverageGrids=new Map(),displayedIndia;
+  let raf=0,layers=[],active=new Set(),displayedTick=null,displayedGifs=[],coverageGrids=new Map(),displayedRaster;
   let europeHistory=false, warmingWindow;
   const previews=new Set();
   const europeInView=()=>lat>=33 && lat<=71 && lon>=-23 && lon<=44 && zoom>=1.55;
@@ -347,7 +377,8 @@ async function globe() {
     if(lat>=50 && lat<=72 && east>=184 && east<=234)return 'ALASKA';
     // Phones stay on the lightweight Sirocco US pyramid instead of the 24.5M-cell MRMS grid.
     if(lat>=20 && lat<=55 && east>=230 && east<=300 && !mobile &&
-       !gifSelection.some(f=>catalog[f.key].mode>3 && gifTextures.has(f.key)))return 'CONUS';
+       !gifSelection.some(f=>catalog[f.key].mode>3 && refreshingGifs.has(f.key)) &&
+       !playbackGifs().some(f=>catalog[f.key].mode>3))return 'CONUS';
     return '';
   }
   function requestRegional(){
@@ -370,10 +401,11 @@ async function globe() {
     });
     regionalJob=job;
   }
-  const indiaImages=new Map(), indiaDownloads=new Map();
+  const indiaImages=new Map(), rasterJobs=new Map(), rasters=new Map();
+  let rasterBytes=0;
   const projectedLon=x=>((x+540)%360+360)%360-180;
   const raw=new Map(),loaded=new Map(),pending=new Map(),maxTexture=gl.getParameter(gl.MAX_TEXTURE_SIZE);
-  const budget=128*1024*1024;
+  const budget=(mobile?64:128)*1024*1024;
   let held=0;
   function script(src,timeout=15000) {
     return new Promise((res,rej)=>{
@@ -393,77 +425,101 @@ async function globe() {
     }).catch(error=>console.warn('IMD timeline',error));
   }
   window.receiveIndia=(key,payload)=>indiaImages.set(key,payload);
+  // Conservative longitude and latitude limits for the orthographic viewport.
+  function viewBounds(){
+    const size=Math.min(canvas.width,canvas.height)*zoom;
+    const x=canvas.width/size,y=canvas.height/size,z=Math.sqrt(Math.max(0,1-x*x-y*y));
+    const c=Math.cos(lat*rad),s=Math.sin(lat*rad);
+    return {
+      dx:Math.atan2(x,z*c-y*Math.abs(s))/rad,
+      south:Math.asin(Math.max(-1,Math.min(s,z*s)-y*c))/rad,
+      north:Math.asin(Math.min(1,Math.max(s,z*s)+y*c))/rad
+    };
+  }
   function japanFrame(frame){
     const z=zoom>=48?8:zoom>=24?7:zoom>=12?6:5, n=2**z;
-    const x=Math.floor((lon+180)/360*n);
-    const y=Math.floor((.5-Math.log(Math.tan(Math.PI/4+lat*rad/2))/(2*Math.PI))*n);
-    const left=Math.max(0,x-2),top=Math.max(0,y-2),width=Math.min(5,n-left),height=Math.min(5,n-top);
-    return {...frame,key:[frame.key,z,left,top].join('-'),bounds:[left/n,top/n,width/n,height/n],tiles:{z,left,top,width,height}};
+    const {dx,north,south}=viewBounds();
+    const col=x=>Math.floor((x+180)/360*n);
+    const row=y=>Math.floor((.5-Math.asinh(Math.tan(y*rad))/(2*Math.PI))*n);
+    const x=col(lon),y=row(lat);
+    const left=Math.max(0,x-2,col(lon-dx)),top=Math.max(0,y-2,row(north));
+    const width=Math.min(n-1,x+2,col(lon+dx))-left+1,height=Math.min(n-1,y+2,row(south))-top+1;
+    return {...frame,key:[frame.key,z,left,top,width,height].join('-'),bounds:[left/n,top/n,width/n,height/n],
+      tiles:{z,left,top,width,height,cx:x-left,cy:y-top}};
   }
   async function loadJapan(frame){
-    const {z,left,top,width,height}=frame.tiles;
+    const {z,left,top,width,height,cx,cy}=frame.tiles;
     const surface=new OffscreenCanvas(width*256,height*256),ctx=surface.getContext('2d');
     const loads=[];
-    for(let y=0;y<height;y++)for(let x=0;x<width;x++)
-      loads.push(desktopRegional.japanTile(frame.stamp,z,left+x,top+y).then(tile=>{
-        if(!tile)return;
-        ctx.drawImage(tile,x*256,y*256);tile.close();
-      }));
-    const results=await Promise.allSettled(loads);
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++)loads.push({x,y,d:(x-cx)**2+(y-cy)**2});
+    loads.sort((a,b)=>a.d-b.d);
+    const results=await settledPool(loads,mobile?3:6,async({x,y})=>{
+      const tile=await desktopRegional.japanTile(frame.stamp,z,left+x,top+y);
+      if(!tile)return;
+      ctx.drawImage(tile,x*256,y*256);tile.close();
+    });
     if(results.some(r=>r.status==='rejected'))throw Error('Incomplete JMA radar frame');
     return surface.transferToImageBitmap();
   }
-  function loadIndia(frame){
-    if(!frame || frame.empty)return Promise.resolve(null);
+  async function loadRaster(frame){
+    if(!frame || frame.empty)return null;
     if(frame.region==='JAPAN')frame=japanFrame(frame);
-    if(!indiaDownloads.has(frame.key)){
-      const job=(async()=>{
-        let im,bounds=frame.bounds;
-        if(frame.region==='JAPAN')im=await loadJapan(frame);
-        else if(frame.endpoint){
-          const file=await desktopRegional.frame(frame.endpoint,frame.remote);
-          im=await createImageBitmap(new Blob([file.bytes],{type:'image/png'}));
-          if(frame.region==='CANADA' || frame.region==='SINGAPORE'){
-            const [w,h]=frame.region==='CANADA'?[4000,3000]:[480,480];
-            if(im.width!==w || im.height!==h){im.close();throw Error('Regional raster dimensions changed');}
-            desktopRegional.remember(frame.endpoint,file);
-          }else{
-            if(im.width!==3400 || im.height!==3300){im.close();throw Error('IMD raster dimensions changed');}
-            // Preserve every echo while avoiding a 45 MB mostly transparent GPU texture per frame.
-            const ctx=new OffscreenCanvas(im.width,im.height).getContext('2d',{willReadFrequently:true});
-            ctx.drawImage(im,0,0);
-            const {data}=ctx.getImageData(0,0,im.width,im.height);
-            let left=im.width,top=im.height,right=-1,bottom=-1;
-            for(let y=0;y<im.height;y++)for(let x=0;x<im.width;x++){
-              if(!data[(y*im.width+x)*4+3])continue;
-              if(x<left)left=x;if(x>right)right=x;if(y<top)top=y;bottom=y;
-            }
-            desktopRegional.remember(frame.endpoint,file);
-            if(right<0){im.close();return null;}
-            const w=right-left+1,h=bottom-top+1;
-            const crop=await createImageBitmap(im,left,top,w,h);im.close();im=crop;
-            bounds=[66+left*.01,38-top*.01,w*.01,h*.01];
-          }
-        }else{
-          await script('imagery/'+frame.key+'.js');
-          im=new Image();im.src='data:image/png;base64,'+indiaImages.get(frame.key);
-          indiaImages.delete(frame.key);await im.decode();
-        }
-        const t=texture();
-        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);
-        im.close?.();
-        return {frame:{...frame,bounds},t};
-      })().then(result=>{
-        for(const [key,old] of indiaDownloads){
-          if(indiaDownloads.size<=7)break;
-          if(key===frame.key || key===displayedIndia?.frame.key)continue;
-          indiaDownloads.delete(key);old.then(item=>{if(item)gl.deleteTexture(item.t);}).catch(()=>{});
-        }
-        return result;
-      }).catch(error=>{indiaDownloads.delete(frame.key);throw error;});
-      indiaDownloads.set(frame.key,job);
+    const key=frame.key;
+    if(rasters.has(key)){
+      const hit=rasters.get(key);
+      rasters.delete(key);rasters.set(key,hit);return hit;
     }
-    return indiaDownloads.get(frame.key);
+    if(rasterJobs.has(key))return rasterJobs.get(key);
+    const job=decodeRaster(frame).then(item=>{
+      // Keep complete small loops, without retaining hundreds of MB of large PNGs.
+      rasters.set(key,item);rasterBytes+=item?.size || 0;
+      for(const [id,old] of rasters){
+        if(rasters.size<=12 && rasterBytes<=budget)break;
+        if(id===key || id===displayedRaster?.frame.key)continue;
+        rasters.delete(id);
+        if(old){gl.deleteTexture(old.t);rasterBytes-=old.size;}
+      }
+      return item;
+    }).finally(()=>rasterJobs.delete(key));
+    rasterJobs.set(key,job);
+    return job;
+  }
+  async function decodeRaster(frame){
+    let im,bounds=frame.bounds;
+    if(frame.region==='JAPAN')im=await loadJapan(frame);
+    else if(frame.endpoint){
+      const file=await desktopRegional.frame(frame.endpoint,frame.remote);
+      im=await createImageBitmap(new Blob([file.bytes],{type:'image/png'}));
+      if(frame.region==='CANADA' || frame.region==='SINGAPORE'){
+        const [w,h]=frame.region==='CANADA'?[4000,3000]:[480,480];
+        if(im.width!==w || im.height!==h){im.close();throw Error('Regional raster dimensions changed');}
+        desktopRegional.remember(frame.endpoint,file);
+      }else{
+        if(im.width!==3400 || im.height!==3300){im.close();throw Error('IMD raster dimensions changed');}
+        // Preserve every echo while avoiding a 45 MB mostly transparent GPU texture per frame.
+        const ctx=new OffscreenCanvas(im.width,im.height).getContext('2d',{willReadFrequently:true});
+        ctx.drawImage(im,0,0);
+        const {data}=ctx.getImageData(0,0,im.width,im.height);
+        let left=im.width,top=im.height,right=-1,bottom=-1;
+        for(let y=0;y<im.height;y++)for(let x=0;x<im.width;x++){
+          if(!data[(y*im.width+x)*4+3])continue;
+          if(x<left)left=x;if(x>right)right=x;if(y<top)top=y;bottom=y;
+        }
+        desktopRegional.remember(frame.endpoint,file);
+        if(right<0){im.close();return null;}
+        const w=right-left+1,h=bottom-top+1;
+        const crop=await createImageBitmap(im,left,top,w,h);im.close();im=crop;
+        bounds=[66+left*.01,38-top*.01,w*.01,h*.01];
+      }
+    }else{
+      await script('imagery/'+frame.key+'.js');
+      im=new Image();im.src='data:image/png;base64,'+indiaImages.get(frame.key);
+      indiaImages.delete(frame.key);await im.decode();
+    }
+    const t=texture(),size=im.width*im.height*4;
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);
+    im.close?.();
+    return {frame:{...frame,bounds},t,size};
   }
   async function requestGeography(preload=false){
     if((zoom<2.2 && !preload) || detailedCountries || loadingGeography)return;
@@ -485,20 +541,26 @@ async function globe() {
   }
   function updateLand(){
     if(zoom<2.2 || !detailedCountries){landBounds=[0,0,0,0];landKey='';return;}
-    const tier=2**Math.floor(Math.log2(zoom));
-    const h=205/tier, w=Math.min(359, h*canvas.width/canvas.height/Math.max(.22,Math.cos(lat*rad)));
-    const centerX=Math.round(lon/(w/4))*(w/4), centerY=Math.round(lat/(h/4))*(h/4);
+    // The camera scales from the shorter side. Leave room for the snapped
+    // center and edge blend on tall screens as well as wide ones.
+    const tier=2**Math.floor(Math.log2(zoom)),span=205/tier;
+    const aspect=canvas.width/canvas.height,portrait=aspect<1;
+    const h=span/Math.min(1,aspect),centerY=Math.round(lat/(span/4))*(span/4);
+    const w=Math.min(359,span*Math.max(1,aspect)/Math.max(.22,Math.cos(centerY*rad)));
+    const centerX=Math.round(lon/(w/4))*(w/4);
     const west=centerX-w/2, north=centerY+h/2;
-    const key=[west,north,w,h].map(x=>x.toFixed(3)).join('/');
+    const key=[west,north,w,h,Number(portrait)].map(x=>x.toFixed(3)).join('/');
     if(landKey===key)return;
     landKey=key;
     landBounds=[west,north,w,h];
-    if(!landCanvas){
-      landCanvas=document.createElement('canvas');landCanvas.width=1536;landCanvas.height=1024;
+    if(!landCanvas)landCanvas=document.createElement('canvas');
+    if(landCanvas.width!==(portrait?1024:1536)){
+      landCanvas.width=portrait?1024:1536;
+      landCanvas.height=portrait?1536:1024;
     }
     const ctx=landCanvas.getContext('2d'), nx=landCanvas.width, ny=landCanvas.height;
     ctx.fillStyle='#142433';ctx.fillRect(0,0,nx,ny);ctx.fillStyle='#3d565d';
-    for(const feature of detailedCountries)for(const {bounds:[x0,y0,x1,y1],rings} of feature.polygons){
+    for(const {bounds:[x0,y0,x1,y1],rings} of detailedCountries.all){
       if(y1<north-h || y0>north)continue;
       for(const shift of [-360,0,360]){
         if(x1+shift<west || x0+shift>west+w)continue;
@@ -562,7 +624,7 @@ async function globe() {
   function cacheGif(key,frames){
     gifTextures.set(key,frames);
     for(const [old,items] of gifTextures){
-      if(gifTextures.size<=9)break;
+      if(gifTextures.size<=(mobile?5:9))break;
       if(old===key || gifSelection.some(f=>f.key===old) || displayedGifs.some(f=>f.key===old))continue;
       items.forEach(t=>gl.deleteTexture(t));
       gifTextures.delete(old);liveChecks.delete(old);
@@ -583,8 +645,7 @@ async function globe() {
     gifJobs.set(key,job);
     return job;
   }
-  // allSettled with a worker-pool cap. Phones throttle to two parallel feed fetches so a
-  // zoom that pulls several Sirocco GIFs at once doesn't trip the CDN's rate limiting.
+  // Keep the request ordering while limiting parallel transfers on phones.
   async function settledPool(items,limit,task){
     const results=new Array(items.length);
     let next=0;
@@ -598,53 +659,58 @@ async function globe() {
     await Promise.all(Array.from({length:Math.max(1,Math.min(limit,items.length))},worker));
     return results;
   }
-  async function refreshSirocco(keys=gifSelection.map(f=>f.key)){
+  async function browserGif(key){
+    // Finish the preview's local decode before replacing its frames and times.
+    await prepareGif(key);
+    const origin=location.protocol==='file:'?'http://127.0.0.1:8776':'';
+    await script(origin+'/live/'+key+'.js?'+encodeURIComponent(catalog[key].version || ''));
+    const next=livePayloads.get(key);
+    livePayloads.delete(key);
+    if(!next || next.metadata.version===catalog[key].version)return;
+    const previous=catalog[key].times.filter(Boolean).sort().at(-1);
+    if(Date.parse(next.metadata.version)<Date.parse(previous))return;
+    const frames=await decodeGif(next.payload,next.metadata.mode===3);
+    return {frames,metadata:next.metadata};
+  }
+  const refreshingGifs=new Set();
+  async function refreshSirocco(keys=gifSelection.map(f=>f.key).reverse()){
     if(!window.ImageDecoder && typeof decodeMobileGif!=='function')return;
     const interval=window.desktopFeeds?295000:55000;
     const available=[...new Set(keys)].filter(key=>catalog[key] && Date.now()-(liveChecks.get(key)||0)>=interval);
     if(!available.length)return;
     // Reserve every target up front so overlapping refreshes don't re-queue the same feed.
-    available.forEach(key=>liveChecks.set(key,Date.now()));
-    const origin=location.protocol==='file:'?'http://127.0.0.1:8776':'';
+    available.forEach(key=>{liveChecks.set(key,Date.now());refreshingGifs.add(key);});
     const loaded=await settledPool(available,mobile?2:available.length,async key=>{
-      if(window.desktopFeeds){
-        try{
-          const next=await desktopFeeds.radar(key,catalog[key],decodeGif,t=>gl.deleteTexture(t));
-          if(next.live)lastLiveContact=Date.now();
-          if(!next.frames)return false;
-          retiredTextures.push(...(gifTextures.get(key)||[]));
-          cacheGif(key,next.frames);catalog[key]=next.metadata;
-          return true;
-        }catch(error){
-          liveChecks.set(key,Date.now()-interval+55000);
-          throw error;
-        }
+      let next;
+      try{
+        next=window.desktopFeeds?await desktopFeeds.radar(key,catalog[key],decodeGif,t=>gl.deleteTexture(t)):await browserGif(key);
+      }catch(error){
+        if(window.desktopFeeds)liveChecks.set(key,Date.now()-interval+55000);
+        throw error;
+      }finally{refreshingGifs.delete(key);}
+      if(next?.live)lastLiveContact=Date.now();
+      if(!next?.frames)return false;
+      retiredTextures.push(...(gifTextures.get(key)||[]));
+      cacheGif(key,next.frames);catalog[key]=next.metadata;
+      // Don't hold the first usable frame for a slow background feed.
+      if(window.desktopFeeds && !archiveTicks.length && gifSelection.some(f=>f.key===key)){
+        await timeline(true);
+        return false;
       }
-      // Complete any snapshot decode before replacing both its frames and timestamps.
-      await prepareGif(key);
-      await script(origin+'/live/'+key+'.js?'+encodeURIComponent(catalog[key].version || ''));
-      const next=livePayloads.get(key);
-      livePayloads.delete(key);
-      if(!next)return false;
-      if(next.metadata.version===catalog[key].version)return false;
-      const previous=catalog[key].times.filter(Boolean).sort().at(-1);
-      if(Date.parse(next.metadata.version)<Date.parse(previous))return false;
-      const frames=await decodeGif(next.payload,next.metadata.mode===3);
-      retiredTextures.push(...(gifTextures.get(key) || []));
-      cacheGif(key,frames);
-      catalog[key]=next.metadata;
       return true;
     });
     if(loaded.some(r=>r.status==='fulfilled' && r.value))await timeline(true);
+    else if(window.desktopFeeds && desktopRegion()==='CONUS')requestRegional();
     else if(loaded.some(r=>r.status==='fulfilled') && displayedTick)updateStatus('');
   }
-  const distance=([x,y])=>Math.hypot(((((lon-x+540)%360+360)%360)-180)*Math.cos(lat*rad),lat-y);
+  const distance=([x,y])=>Math.hypot(projectedLon(lon-x)*Math.cos(lat*rad),lat-y);
   function regionalSatellite(){
     if(zoom<1.25)return null;
     const target=Math.min(canvas.clientWidth,canvas.clientHeight)*zoom*rad/2;
     const mercator=Math.asinh(Math.tan(lat*rad))/rad;
-    const options=Object.entries(catalog).flatMap(([key,f])=>{
-      if(key==='world'||f.mode!==3 || !f.times.some(Boolean))return [];
+    const options=satellites.flatMap(([key,f])=>{
+      // Packaged catalogs only acquire timestamps after the first request.
+      if(!window.desktopFeeds && !f.times.some(Boolean))return [];
       const [west,sx,equator,sy]=f.a;
       const x=((lon-west+360)%360)*sx, y=equator-mercator*sy;
       if(x<35 || x>605 || y<25 || y>455)return [];
@@ -657,7 +723,6 @@ async function globe() {
     return options[0]?.key;
   }
   function chooseGifs() {
-    const candidates=Object.entries(catalog);
     const result=[];
     function add(key,opacity=1){if(catalog[key] && opacity>0)result.push({key,opacity});}
     add('world');
@@ -667,13 +732,11 @@ async function globe() {
     if(zoom<1.55)add('USA');
     else if(overUs)add('USA',clamp((zoom-1.25)/.7,0,1));
     if(zoom>2.7 && overUs){
-      const sectors=candidates.filter(([key,f])=>key!=='USA' && f.mode===4);
-      sectors.sort((a,b)=>distance(a[1].center)-distance(b[1].center));
-      if(sectors.length)add(sectors[0][0],clamp((zoom-2.7)/2.5,0,1));
+      const nearest=sectors.reduce((a,b)=>distance(a[1].center)<=distance(b[1].center)?a:b);
+      add(nearest[0],clamp((zoom-2.7)/2.5,0,1));
       if(zoom>7){
         const state=placeAt(boundaries.states,lon,lat) || nearestCoastalState(lon,lat);
-        const states=candidates.filter(([,f])=>f.mode===5 && state && f.name===state);
-        let local=states[0]?.[0] || stateRedirects[state];
+        let local=statesByName.get(state) || stateRedirects[state];
         if(state==='California')local=lat>=39?'NORCAL':lat>=36?'CENTRALCAL':'SOCAL';
         if(state==='Texas')local=lat<29.3?'TXS':lon< -100?'TXW':'TXE';
         if(local)add(local,clamp((zoom-7)/4,0,1));
@@ -714,20 +777,10 @@ async function globe() {
   }
   function updatePlaybackWindow(gifs){
     const previous=ticks[index]?.time;
-    if(regionalKey && regionalTicks.length){
-      ticks=regionalTicks;index=ticks.findIndex(t=>t.time===previous);
-      if(index<0)index=ticks.length-1;
-      $('time').max=ticks.length-1;return;
-    }
-    if(indiaInView() && indiaTicks.length>1){
-      ticks=indiaTicks;
-      index=ticks.findIndex(t=>t.time===previous);
-      if(index<0)index=ticks.length-1;
-      $('time').max=ticks.length-1;
-      return;
-    }
-    if(europeHistory && europeTicks.length){
-      ticks=europeTicks;
+    const local=regionalKey && regionalTicks.length?regionalTicks:
+      indiaInView() && indiaTicks.length>1?indiaTicks:europeHistory && europeTicks.length?europeTicks:null;
+    if(local){
+      ticks=local;
       index=ticks.findIndex(t=>t.time===previous);
       if(index<0)index=ticks.length-1;
       $('time').max=ticks.length-1;
@@ -744,8 +797,20 @@ async function globe() {
     if(index<0)index=ticks.length-1;
     $('time').max=ticks.length-1;
   }
-  function drawGifs(satellite) {
+  // Only skip lower layers when the entire viewport fits inside the state's
+  // fully opaque coverage mask, including the feathered margins in the shader.
+  function coversView(layer){
+    if(!layer || layer.opacity<1)return false;
+    const f=catalog[layer.key];
+    if(f.mode!==5)return false;
+    const {dx,south,north}=viewBounds();
+    const [cx,cy,sx,sy]=f.a,[ox,oy]=f.b;
+    return Math.abs(projectedLon(lon-cx)*sx+ox)+dx*Math.abs(sx)<284 &&
+      Math.max(Math.abs((south-cy)*sy+oy),Math.abs((north-cy)*sy+oy))<217;
+  }
+  function drawGifs(satellite,only) {
     for(const {key,opacity,image} of displayedGifs){
+      if(only && key!==only.key)continue;
       const f=catalog[key];
       if((f.mode===3)!==satellite)continue;
       const detail=satellite? satelliteDetail(key):1;
@@ -804,16 +869,28 @@ async function globe() {
         await Promise.allSettled(nearby.slice(i,i+2).map(f=>load(f,4)));
     }finally{if(warmingWindow===windowToWarm)warmingWindow=null;}
   }
+  let hasWeather;
   function drawWeatherSource(){
     // A clear pixel from a finer covered scan removes the coarser echo below it.
-    gl.uniform1f(u.phase,0);
-    gl.blendFunc(gl.ZERO,gl.ONE_MINUS_SRC_ALPHA);
-    gl.drawArrays(gl.TRIANGLES,0,3);
+    if(hasWeather){
+      gl.uniform1f(u.phase,0);
+      gl.blendFunc(gl.ZERO,gl.ONE_MINUS_SRC_ALPHA);
+      gl.drawArrays(gl.TRIANGLES,0,3);
+    }
+    hasWeather=true;
     gl.uniform1f(u.phase,1);
     gl.blendFunc(gl.ONE,gl.ONE);
     gl.drawArrays(gl.TRIANGLES,0,3);
   }
-  const annotations=globeAnnotations(script,unzip,repaint);
+  // Wind transitions only invalidate the transparent annotation canvas.
+  let labelRaf=0;
+  function drawLabels(){
+    labelRaf=0;
+    if(!raf)annotations.render(lon,lat,zoom,displayedTick?.time);
+  }
+  const annotations=globeAnnotations(script,unzip,()=>{
+    if(!raf && !labelRaf)labelRaf=requestAnimationFrame(drawLabels);
+  });
   function draw(){
     raf=0;
     gl.useProgram(program);gl.bindBuffer(gl.ARRAY_BUFFER,fullscreen);
@@ -822,8 +899,10 @@ async function globe() {
     gl.uniform4fv(u.landBounds,landBounds);
     gl.bindFramebuffer(gl.FRAMEBUFFER,weatherFramebuffer);
     gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
-    drawGifs(true);
-    for(const {grid:f,item,mask} of layers){
+    hasWeather=false;
+    const topLayer=displayedGifs.at(-1),only=coversView(topLayer)?topLayer:null;
+    if(!only)drawGifs(true);
+    if(!only)for(const {grid:f,item,mask} of layers){
       const width=item.w*item.step,height=item.h*item.step;
       gl.uniform2f(u.extent,f.width/width,f.height/height);
       gl.uniform2f(u.maskExtent,f.width/(mask.w*mask.step),f.height/(mask.h*mask.step));
@@ -832,29 +911,40 @@ async function globe() {
       gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,mask.t);gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D,item.t);drawWeatherSource();
     }
-    drawGifs(false);
-    if(displayedIndia){
+    drawGifs(false,only);
+    if(displayedRaster){
       gl.uniform1f(u.phase,1);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-      gl.uniform1f(u.mode,displayedIndia.frame.region==='JAPAN'?6.4:displayedIndia.frame.region==='SINGAPORE'?6.25:6);gl.uniform4fv(u.grid,displayedIndia.frame.bounds);
-      gl.bindTexture(gl.TEXTURE_2D,displayedIndia.t);gl.drawArrays(gl.TRIANGLES,0,3);
+      gl.uniform1f(u.mode,displayedRaster.frame.region==='JAPAN'?6.4:displayedRaster.frame.region==='SINGAPORE'?6.25:6);gl.uniform4fv(u.grid,displayedRaster.frame.bounds);
+      gl.bindTexture(gl.TEXTURE_2D,displayedRaster.t);gl.drawArrays(gl.TRIANGLES,0,3);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-    gl.uniform1f(u.mode,0);gl.drawArrays(gl.TRIANGLES,0,3);
     gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,weatherTarget);
-    gl.uniform1f(u.mode,7);gl.drawArrays(gl.TRIANGLES,0,3);
+    gl.uniform1f(u.mode,0);gl.drawArrays(gl.TRIANGLES,0,3);
     gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0);
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     if(linePosition!==p)gl.disableVertexAttribArray(p);
     gl.useProgram(screenProgram);
     const min=Math.min(canvas.width,canvas.height)*zoom;
     gl.uniform2f(lineLocations.aspect,min/canvas.width,min/canvas.height);
-    gl.uniform4f(lineLocations.camera,Math.sin(lon*rad),Math.cos(lon*rad),Math.sin(lat*rad),Math.cos(lat*rad));
+    const sl=Math.sin(lon*rad),cl=Math.cos(lon*rad),sb=Math.sin(lat*rad),cb=Math.cos(lat*rad);
+    gl.uniform4f(lineLocations.camera,sl,cl,sb,cb);
     gl.enableVertexAttribArray(linePosition);
     function outline(mesh,alpha){
       if(!mesh)return;
       gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffer);gl.vertexAttribPointer(linePosition,3,gl.FLOAT,false,0,0);
-      gl.uniform1f(lineLocations.strength,alpha);gl.drawArrays(gl.LINES,0,mesh.count);
+      gl.uniform1f(lineLocations.strength,alpha);
+      if(zoom<5){gl.drawArrays(gl.LINES,0,mesh.count);return;}
+      // The endpoints of a subdivided segment are within 5.22 degrees of
+      // the cell center on each axis. Orthographic projection cannot enlarge
+      // the corresponding unit-sphere distance (under 0.13).
+      const w=canvas.width/min+.13,h=canvas.height/min+.13;
+      for(const cell of mesh.ranges){
+        const middle=cell.x*sl+cell.z*cl;
+        if(middle*cb+cell.y*sb<-.13 || Math.abs(cell.x*cl-cell.z*sl)>w ||
+           Math.abs(cell.y*cb-middle*sb)>h)continue;
+        gl.drawArrays(gl.LINES,cell.start,cell.count);
+      }
     }
     const visibleLines=(zoom>=2.2 && detailedLines) || overviewLines;
     if(visibleLines){
@@ -863,7 +953,8 @@ async function globe() {
       if(zoom>1.35)outline(visibleLines.states,clamp((zoom-1.35)*.7,0,.56));
     }
     if(linePosition!==p)gl.disableVertexAttribArray(linePosition);
-    annotations.render(lon,lat,zoom,displayedTick?.time);
+    if(labelRaf)cancelAnimationFrame(labelRaf);
+    drawLabels();
   }
   function repaint(){if(!raf)raf=requestAnimationFrame(draw);}
   function wantsNative(f){
@@ -894,7 +985,7 @@ async function globe() {
     const local=t=>displayClock.format(new Date(t));
     const first=new Date(ticks[0].time),last=new Date(ticks.at(-1).time);
     const firstDate=displayDate.format(first),lastDate=displayDate.format(last);
-    const range=firstDate===lastDate?firstDate+' · '+local(first)+'–'+local(last):
+    const range=firstDate===lastDate?firstDate+' · '+(displayClock.formatRange?.(first,last) || local(first)+'–'+local(last)):
       firstDate+' '+local(first)+'–'+lastDate+' '+local(last);
     $('time').value=index;
     $('stamp').textContent=local(tick.time);
@@ -912,19 +1003,22 @@ async function globe() {
       cam:'Central America',mex:'Mexico',nz:'New Zealand',hatl:'Atlantic',epac:'Eastern Pacific',uk:'UK & Ireland'};
     const sirocco=[radar,satellite].filter(Boolean).map(({key,image})=>{
       const source=catalog[key];
-      return (source.mode===3?'Satellite IR · ':'Sirocco radar · ')+(source.name || sourceLabels[key] || key)+' '+local(image.time)+
+      const stamp=Date.parse(image.time)===Date.parse(tick.time)?'':' '+local(image.time);
+      return (source.mode===3?'Satellite IR · ':'Sirocco radar · ')+(source.name || sourceLabels[key] || key)+stamp+
         (key==='world'?' (hourly)':'');
     }).join(' · ');
     const europeLabel=opera?'OPERA · '+(opera.item.step===1?'Native 1 km':opera.item.step+' km overview')+
-      ' · '+local(opera.grid.utc):'';
+      (Date.parse(opera.grid.utc)===Date.parse(tick.time)?'':' · '+local(opera.grid.utc)):'';
     document.body.classList.toggle('europe',Boolean(opera));
     const imageRegion=tick.india?.region;
     const imageLabel=imageRegion==='JAPAN'?'JMA precipitation analysis':imageRegion==='CANADA'?'ECCC rain rate':imageRegion==='SINGAPORE'?'NEA rain intensity':'IMD CAPPI';
     $('japan-credit').hidden=imageRegion!=='JAPAN';
     $('canada-credit').hidden=imageRegion!=='CANADA';
     $('singapore-credit').hidden=imageRegion!=='SINGAPORE';
-    $('legend').textContent=tick.india?imageLabel+' · observed radar':opera?'OPERA reflectivity':'NOAA / OPERA reflectivity';
-    $('scale-row').hidden=Boolean(tick.india);
+    $('legend').textContent=tick.india?imageLabel+' · observed radar':opera?'OPERA reflectivity':
+      layers.length?'NOAA MRMS reflectivity':radar && satellite?'Satellite IR + US Doppler':
+      radar?'Sirocco Doppler radar':satellite?'Satellite infrared':'No imagery at this scale';
+    $('scale-row').hidden=!layers.length;
     $('imd-credit').hidden=!tick.india || Boolean(imageRegion);
     $('ir-note').hidden=!satellite;
     $('scale-min').textContent=opera?'−6':'0';
@@ -932,9 +1026,8 @@ async function globe() {
     const published=regionalTicks.at(-1)?.time;
     const age=published?Math.floor((Date.now()-Date.parse(published))/60000):0;
     $('status').textContent=[range,
-      tick.india?(imageRegion?imageLabel:'IMD ground radar')+' · '+local(tick.time):'',
-      Date.now()-lastLiveContact<420000?'Sirocco live refresh':
-        window.desktopFeeds && sirocco?'Cached Sirocco imagery':'',
+      tick.india?(imageRegion?imageLabel:'IMD ground radar'):'',
+      sirocco && window.desktopFeeds && Date.now()-lastLiveContact>=420000?'Cached Sirocco imagery':'',
       europeLabel,sirocco,detail?'Native grid '+detail:'',
       regionalIssue || (regionalJob && !published?'Checking '+regionalKey+' radar…':''),
       age>20?'Latest '+desktopRegion()+' scan '+age+' min old':'',
@@ -944,10 +1037,6 @@ async function globe() {
     if(!ticks.length)return;
     const version=++revision,tick=ticks[index];
     const gifs=playbackGifs();
-    const nextGifs=gifs.flatMap(layer=>{
-      const image=gifFrame(layer.key,tick.time,catalog[layer.key].mode===3);
-      return image?[{...layer,image}]:[];
-    });
     const useSirocco=gifs.some(f=>f.key==='USA' && f.opacity>=.99);
     const next=tick.layers.filter(f=>f.region!=='CONUS'||!useSirocco)
       .map(grid=>({
@@ -958,12 +1047,12 @@ async function globe() {
       }));
     active=new Set([...next.flatMap(({grid,step,reference})=>[grid.id+'-'+step,reference.id+'-8']),
       ...layers.flatMap(({grid,item,reference})=>[grid.id+'-'+item.step,reference.id+'-8'])]);
-    const [result,india]=await Promise.all([Promise.allSettled(next.map(async ({grid,step,reference})=>{
+    const [result,raster]=await Promise.all([Promise.allSettled(next.map(async ({grid,step,reference})=>{
       const [item,mask]=await Promise.all([load(grid,step),load(reference,8)]);
       return {grid,item,reference,mask};
-    })),loadIndia(tick.india).catch(()=>false)]);
+    })),loadRaster(tick.india).catch(()=>false)]);
     if(version!==revision)return;
-    const failed=india===false || result.some(r=>r.status==='rejected');
+    const failed=raster===false || result.some(r=>r.status==='rejected');
     if(failed && regionalTicks.length && (tick.india?.endpoint || tick.india?.region==='JAPAN' || tick.layers.some(f=>f.endpoint))){
       regionalIssue=desktopRegion()+' scan unavailable · using fallback imagery';
       regionalTicks=[];regionalChecked=Date.now();
@@ -977,7 +1066,16 @@ async function globe() {
       return;
     }
     layers=result.filter(r=>r.status==='fulfilled').map(r=>r.value);
-    displayedGifs=nextGifs;displayedTick=tick;displayedIndia=india;
+    // A transparent rain pixel is not a place to paint a colored cloud top.
+    // Keep IR as the fallback until the selected regional scan has decoded.
+    const regionalScan=tick.india || layers.some(f=>f.grid.endpoint);
+    displayedGifs=gifs.flatMap(layer=>{
+      const infrared=catalog[layer.key].mode===3;
+      if(regionalScan && infrared)return [];
+      const image=gifFrame(layer.key,tick.time,infrared);
+      return image?[{...layer,image}]:[];
+    });
+    displayedTick=tick;displayedRaster=raster;
     for(const texture of retiredTextures.splice(0))gl.deleteTexture(texture);
     updateStatus(failed?'Some grids unavailable':'');repaint();
   }
@@ -990,7 +1088,7 @@ async function globe() {
     updatePlaybackWindow(playbackGifs());
     await show();
     schedule();
-    warmEuropeanFrames();
+    if(!window.desktopFeeds)warmEuropeanFrames();
   }
   function schedule(){
     clearTimeout(clock);
@@ -1094,7 +1192,8 @@ async function globe() {
     ];
     try{
       const feeds=['world','USA','NORTHCENTRAL','IL'];
-      await Promise.all([annotations.setWind(true),requestGeography(true),refreshSirocco(feeds),...feeds.map(prepareGif)]);
+      annotations.setWind(true);
+      await Promise.all([requestGeography(true),refreshSirocco(feeds),...feeds.map(prepareGif)]);
       for(const {region,camera,duration,turns} of stages){
         if(tourRun!==run)return;
         const completed=await focus(...camera,{duration,turns,deferRefresh:true});
@@ -1206,6 +1305,19 @@ async function globe() {
   $('time').oninput=e=>seek(Number(e.target.value));
   $('time').addEventListener('wheel',wheelTime,{passive:false});
   document.addEventListener('visibilitychange',schedule);
+  // Only restore an in-memory camera snapshot passed by the Android activity.
+  if(mobile && location.host==='app.local'){
+    window.drizzleState=()=>[lon,lat,zoom,$('region').value,$('wind').getAttribute('aria-pressed')==='true',playing];
+    if(location.hash.length>1)try{
+      const [x,y,z,key,wind,play]=JSON.parse(decodeURIComponent(location.hash.slice(1)));
+      if([x,y,z].every(Number.isFinite) && Math.abs(x)<=180 && Math.abs(y)<=89 &&
+          z>=.6 && z<=120 && Object.hasOwn(positions,key)){
+        lon=x;lat=y;zoom=z;$('region').value=key;
+        annotations.setWind(wind===true);
+        playing=play===true;$('play').textContent=playing?'Pause':'Play';
+      }
+    }catch{/* A malformed snapshot starts at the world view. */}
+  }
   addEventListener('resize',resize);resize();
   if(window.desktopFeeds)requestGeography(true);
   else{
@@ -1222,6 +1334,7 @@ async function globe() {
     chicagoTour().catch(error=>console.warn('Chicago tour',error));
   refreshSirocco().catch(()=>{});
   setInterval(()=>{
+    if(document.hidden)return;
     requestRegional();
     timeline().catch(()=>{});
     refreshSirocco().catch(()=>{});

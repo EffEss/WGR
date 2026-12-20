@@ -8,7 +8,7 @@ name: iOS Release
 # secrets listed in docs/PUBLISHING.md.
 on:
   push:
-    tags: ['v*']
+    tags: ['v*', '!v3.0.0']  # This release is GitHub and Android only.
   workflow_dispatch:
 
 jobs:
@@ -28,7 +28,9 @@ jobs:
       DIST_CERT_P12_BASE64: ${{ secrets.WATCH_DIST_CERT_P12_BASE64 }}
       DIST_CERT_PASSWORD: ${{ secrets.WATCH_DIST_CERT_PASSWORD }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Pack the worldwide globe
+        run: python3 prototypes/direct-radar/pack-mobile.py ios/mrww.html
 
       # The iDrizzle project references ios/Local.xcconfig as a base config for
       # every target (it supplies DRIZZLE_DEVELOPMENT_TEAM). It is gitignored, so

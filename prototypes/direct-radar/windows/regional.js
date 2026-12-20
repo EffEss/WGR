@@ -78,21 +78,37 @@ function decodeRegionalGrid(){
   onmessage=async({data:{g,bytes}})=>{
     try{
       const cells=g.region==='EUROPE'?await europe(bytes,g):await mrms(bytes,g);
-      const grids={1:cells};
-      for(const step of g.region==='EUROPE'?[2,4,8]:[8]){
-        const w=Math.ceil(g.width/step),out=new Uint8Array(w*Math.ceil(g.height/step));
-        for(let y=0;y<g.height;y++){
-          const dst=Math.floor(y/step)*w;
-          for(let x=0;x<g.width;x++){
-            const i=dst+Math.floor(x/step),v=cells[y*g.width+x];
-            if(v>out[i])out[i]=v;
-          }
-        }
-        grids[step]=out;
-      }
+      const grids=overviews(cells,g);
       postMessage({grids},Object.values(grids).map(a=>a.buffer));
     }catch(e){postMessage({error:String(e)});}
   };
+  function overviews(cells,{width,height,region}){
+    // A maximum of maxima retains the strongest echo in each original block.
+    const grids={1:cells};
+    if(region!=='EUROPE'){
+      const stride=Math.ceil(width/8),out=grids[8]=new Uint8Array(stride*Math.ceil(height/8));
+      for(let y=0;y<height;y++){
+        const dst=(y>>3)*stride,start=y*width;
+        for(let x=0;x<width;x++){
+          const i=dst+(x>>3);
+          if(cells[start+x]>out[i])out[i]=cells[start+x];
+        }
+      }
+      return grids;
+    }
+    for(const step of [2,4,8]){
+      const w=Math.ceil(width/2),h=Math.ceil(height/2),out=new Uint8Array(w*h);
+      for(let y=0,k=0;y<height;y+=2){
+        const a=y*width,b=Math.min(y+1,height-1)*width;
+        for(let x=0;x<width;x+=2){
+          const r=Math.min(x+1,width-1);
+          out[k++]=Math.max(cells[a+x],cells[a+r],cells[b+x],cells[b+r]);
+        }
+      }
+      grids[step]=cells=out;width=w;height=h;
+    }
+    return grids;
+  }
 }
 
 const desktopRegional=(()=>{
@@ -285,7 +301,7 @@ const desktopRegional=(()=>{
           });
           remember(g.endpoint,file);
           decoded.set(g.id,grids);
-          if(decoded.size>3)decoded.delete(decoded.keys().next().value);
+          if(decoded.size>(typeof decodeMobileGif==='function'?1:3))decoded.delete(decoded.keys().next().value);
           return grids;
         });
         queue=decode.catch(()=>{});

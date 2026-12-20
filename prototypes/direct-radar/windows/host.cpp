@@ -24,7 +24,6 @@ static HWND window;
 static ComPtr<ICoreWebView2Environment> environment;
 static ComPtr<ICoreWebView2Controller> controller;
 static ComPtr<ICoreWebView2> view;
-static wstring archive;
 static void failure(){MessageBoxW(window,L"Could not open the radar globe. Check that Microsoft Edge WebView2 Runtime is installed.",L"Drizzle Worldwide",MB_ICONERROR);PostQuitMessage(1);}
 static void resize(){if(controller){RECT r;GetClientRect(window,&r);controller->put_Bounds(r);}}
 static ComPtr<IStream> unpack(int id){
@@ -169,20 +168,6 @@ static HRESULT resource(ICoreWebView2*,ICoreWebView2WebResourceRequestedEventArg
         }).detach();
         return S_OK;
     }
-    // Optional prepared observation grids alongside the executable.
-    const bool grid=path.rfind(L"/observations/",0)==0, india=path.rfind(L"/imagery/",0)==0;
-    if(grid||india){
-        const auto name=path.substr(path.find(L'/',1)+1);
-        if(name.size()>3 && name.substr(name.size()-3)==L".js" &&
-           name.substr(0,name.size()-3).find_first_not_of(L"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")==wstring::npos){
-            ComPtr<IStream> stream;
-            wstring dir=archive+(grid?L"observations\\":L"imagery\\");
-            if(SUCCEEDED(SHCreateStreamOnFileEx((dir+name).c_str(),STGM_READ|STGM_SHARE_DENY_NONE,0,FALSE,nullptr,&stream)))
-                return reply(args,stream.Get(),200,L"text/javascript");
-            if(name==L"timeline.js"||name==L"europe-timeline.js"||name==L"india-observations.js")
-                return reply(args,nullptr,200,L"text/javascript");
-        }
-    }
     return reply(args,nullptr,404,L"text/plain");
 }
 static LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
@@ -199,8 +184,7 @@ static LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
 }
 int WINAPI wWinMain(HINSTANCE module,HINSTANCE,LPWSTR,int show){
     if(FAILED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)))return 1;
-    wchar_t path[MAX_PATH];GetModuleFileNameW(nullptr,path,MAX_PATH);PathRemoveFileSpecW(path);
-    archive=wstring(path)+L"\\mrww-data\\";
+    wchar_t path[MAX_PATH];
     if(FAILED(SHGetFolderPathW(nullptr,CSIDL_LOCAL_APPDATA,nullptr,0,path)))return 1;
     const wstring profile=wstring(path)+L"\\Drizzle-mrww";
     WNDCLASSW wc{};wc.hInstance=module;wc.lpfnWndProc=proc;wc.lpszClassName=L"DrizzleMrww";

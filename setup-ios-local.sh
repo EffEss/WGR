@@ -27,5 +27,6 @@ if ! grep -Eq '^\s*DRIZZLE_DEVELOPMENT_TEAM\s*=\s*[A-Za-z0-9]{10}\s*$' "$XCCONFI
   echo "Updated ios/Local.xcconfig"
 fi
 
+python3 "$ROOT_DIR/prototypes/direct-radar/pack-mobile.py" "$ROOT_DIR/ios/mrww.html"
 open "$PROJECT_PATH"
 echo "Opened ios/iDrizzle.xcodeproj in Xcode"

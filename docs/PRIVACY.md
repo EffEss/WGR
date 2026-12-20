@@ -1,42 +1,25 @@
-# Privacy Policy (iDrizzle / Drizzle)
+# Drizzle and iDrizzle Privacy Policy
 
-Effective date: 2026-05-31
+Effective December 20, 2026
 
-This app is a minimal weather radar viewer.
+Drizzle is an independent weather viewer. No account is needed. The app has no advertising or analytics SDKs. We do not sell personal information, track you across apps, or operate a server that receives your weather requests.
 
-## Data Collection
+## Weather requests
 
-- We do **not** collect, store, or sell personal data.
-- We do **not** require account creation or login.
-- We do **not** use third-party analytics SDKs or ad SDKs.
-- We do **not** track users across apps or websites.
+The app uses HTTPS to request weather observations directly from data providers and their hosting services. Which providers receive requests depends on the platform, map view and layers you use. They may include [AccuWeather](https://www.accuweather.com/), [NOAA](https://www.nssl.noaa.gov/projects/mrms/), the [Aviation Weather Center](https://aviationweather.gov/data/api/), [EUMETNET](https://eumetnet.github.io/openradardata-documentation/), [Environment and Climate Change Canada](https://open.canada.ca/data/en/dataset/37aecae5-7783-4274-b595-df02aa003ac3), the [Japan Meteorological Agency](https://www.jma.go.jp/bosai/nowc/), [Singapore’s National Environment Agency](https://data.gov.sg/datasets/d_418e9ac3414fd927b7405631e0a7bc82/view) and the [India Meteorological Department](https://dss.imd.gov.in/dwr_img/GIS/marine.php).
 
-## Network Requests
+Requests can identify a map region or tile, zoom level, weather product and observation time. Providers and hosts, including Amazon Web Services, ECMWF and CloudFerro, can receive your IP address, request time and technical headers such as the user agent. They may use this information to deliver the data and operate their services. They control their own logs and retention periods.
 
-To display radar imagery, the app requests public radar image content from AccuWeather endpoints.
+The map shows the area you choose. Drizzle does not request your GPS location or access your camera, microphone, photos or contacts. The globe calculates local time from the center of the map on your device.
 
-As with any internet request, network infrastructure (for example, your ISP, Apple, or AccuWeather) may process technical connection data such as IP address, user agent, and request metadata to deliver content and operate their services.
+## Local storage and deletion
 
-## Local Cache Storage
+The app may cache weather images, data and request URLs on your device for faster playback. These records can reveal which areas you viewed. Cached data may remain after the app closes until it is replaced, evicted or cleared. The app does not send your cache to us.
 
-The app stores a local on-device cache of radar files/URLs associated with regions or states you open, to speed up loading and reduce repeated downloads.
+On Android, the app can keep the globe’s position and zoom in memory while it is in the background. Closing the globe’s WebView releases rendering resources but can leave its disk cache intact. To remove all local app data, open **Settings → Apps → Drizzle → Storage → Clear storage** or uninstall the app. Menu names vary by device. On iOS, deleting the app removes its local data. On Windows, close the globe and remove its dedicated `%LOCALAPPDATA%\Drizzle-mrww` profile.
 
-This cache stays on your device and is not sent to us. You can clear it at any time from within the app using the cache-clear action.
+## External links and contact
 
-## Device Permissions
+When you follow an external link, the destination site receives your request and its privacy policy applies. For privacy questions, contact the maintainer through [Drizzle’s issue tracker](https://github.com/EffEss/WGR/issues). Issues are public. Please omit personal details.
 
-The app does not request access to sensitive device data such as Contacts, Photos, Microphone, or Location for core functionality.
-
-## Children’s Privacy
-
-The app is a general-audience utility and does not knowingly collect personal information from children.
-
-## Changes to This Policy
-
-If this policy changes, the updated version will be published at this URL.
-
-## Contact
-
-For privacy questions, please open an issue in this repository:
-
-https://github.com/hopic-d/WGR/issues
+Drizzle is a general-audience utility. We do not knowingly collect personal information from children. Updates to this policy will appear on this page with a revised effective date.

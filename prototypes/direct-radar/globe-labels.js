@@ -3,7 +3,7 @@ function globeAnnotations(loadScript, unzip, repaint) {
   const canvas=document.getElementById('annotations'), ctx=canvas.getContext('2d');
   const toggle=document.getElementById('wind'), note=document.getElementById('wind-note');
   const scale=document.getElementById('wind-scale'), rad=Math.PI/180;
-  let cities,cityJob,windJob,reports=[],enabled=false,checked=0,revision=0,lastView='';
+  let cities,cityJob,windJob,reports=[],enabled=toggle.getAttribute('aria-pressed')==='true',checked=0,revision=0,lastView='';
   let fading=false,lastPaint=0;
   const targetCount=100, recentMinutes=20, maxAgeMinutes=75, fields=new Map(), arrows=new Map();
   async function unpack(data){return JSON.parse(new TextDecoder().decode(await unzip(data)));}
@@ -50,8 +50,7 @@ function globeAnnotations(loadScript, unzip, repaint) {
     if(fields.size>=12)fields.delete(fields.keys().next().value);
     fields.set(time,field);return field;
   }
-  function sample(field,key,x,y,p){
-    if(field.samples.has(key))return field.samples.get(key);
+  function sample(field,x,y,p){
     // Taper inverse-distance weights to zero at 120 km; average vector components.
     const reach=120/6371/rad, limit=1-Math.cos(reach*rad);
     const dx=Math.abs(y)+reach>=90?180:Math.asin(Math.sin(reach*rad)/p.cb)/rad;
@@ -71,31 +70,39 @@ function globeAnnotations(loadScript, unzip, repaint) {
         }
       }
     }
-    const result=sum?{u:u/sum,v:v/sum,confidence:support}:null;
-    if(field.samples.size>8000)field.samples.clear();
-    field.samples.set(key,result);return result;
+    return sum?{u:u/sum,v:v/sum,confidence:support}:null;
   }
   function candidates(lon,lat,radius,w,h,field,project){
     const area=Math.min(2*Math.PI,w*h/(radius*radius)*1.1);
     // A whole hemisphere also needs enough candidates to find small areas of station coverage.
-    const level=Math.max(6,Math.ceil(Math.log2(Math.PI/Math.sqrt(area/(targetCount*4)))));
+    const level=Math.min(14,Math.max(6,Math.ceil(Math.log2(Math.PI/Math.sqrt(area/(targetCount*4))))));
     const rows=2**level,result=[];
     const cap=Math.asin(Math.min(1,Math.hypot(w,h)/(2*radius)))/rad;
     const halfLon=cap+Math.abs(lat)>=90?180:Math.asin(Math.sin(cap*rad)/Math.cos(lat*rad))/rad;
+    const cache=field.samples;
+    if(cache.size>8000)cache.clear();
     for(let row=Math.max(1,Math.ceil((lat-cap+90)*rows/180));row<=Math.min(rows-1,Math.floor((lat+cap+90)*rows/180));row++){
       const y=row*180/rows-90;
       const power=Math.max(2,Math.round(Math.log2(2*rows*Math.cos(y*rad))));
       const cols=2**power,left=Math.ceil((lon-halfLon)*cols/360);
       const right=Math.min(left+cols-1,Math.floor((lon+halfLon)*cols/360));
       for(let col=left;col<=right;col++){
-        const j=((col%cols)+cols)%cols,x=j*360/cols,p=location(x,y);
+        // Nested power-of-two grids share exact coordinates. Even the finest
+        // adjacent rows are 720 key units apart, wider than 360 degrees.
+        const j=col&(cols-1),x=j*360/cols,key=y*65536+x,hit=cache.get(key);
+        if(hit!==undefined){
+          if(hit && project(hit.p))result.push(hit);
+          continue;
+        }
+        const p=location(x,y);
         if(!project(p))continue;
-        const key=x+','+y, wind=sample(field,key,x>=180?x-360:x,y,p);
-        if(!wind)continue;
+        const wind=sample(field,x>=180?x-360:x,y,p);
+        if(!wind){cache.set(key,null);continue;}
         // Retain parent vertices when subdividing. Equal-ranked anchors have a stable order.
         const rowDepth=level-Math.log2(row & -row),colDepth=j?level-Math.log2(j & -j):0;
         const hash=Math.sin(x*17.31+y*83.17)*43758.5453;
-        result.push({key,p,wind,priority:Math.max(rowDepth,colDepth)+hash-Math.floor(hash)});
+        const anchor={key,p,wind,priority:Math.max(rowDepth,colDepth)+hash-Math.floor(hash)};
+        cache.set(key,anchor);result.push(anchor);
       }
     }
     return result.sort((a,b)=>a.priority-b.priority).slice(0,targetCount);
@@ -145,10 +152,11 @@ function globeAnnotations(loadScript, unzip, repaint) {
     const center=location(lon,lat),radius=Math.min(w,h)*zoom/2;
     function project(p){
       const cd=p.cl*center.cl+p.sl*center.sl,sd=p.sl*center.cl-p.cl*center.sl;
-      if(p.sb*center.sb+p.cb*cd*center.cb<=0)return;
+      const depth=p.sb*center.sb+p.cb*cd*center.cb;
+      if(depth<=0)return;
       const x=w/2+radius*p.cb*sd,y=h/2-radius*(p.sb*center.cb-p.cb*cd*center.sb);
       if(x<0 || y<0 || x>w || y>h)return;
-      return {x,y,cd,sd};
+      return {x,y,cd,sd,depth};
     }
     if(enabled){
       if(changed){
@@ -159,7 +167,11 @@ function globeAnnotations(loadScript, unzip, repaint) {
           Object.assign(arrow,wind,{target:wind.confidence});arrows.set(id,arrow);
         }
       }
-      const now=performance.now(),step=Math.min(1,Math.max(1,now-lastPaint)/260);
+      // Fade from orbital context to full strength at county scale. Keep
+      // the mph colors and lengths identical to the legend at every zoom.
+      const t=Math.min(1,Math.max(0,Math.log(zoom)/Math.log(44)));
+      const visibility=.22+.78*t*t*(3-2*t);
+      const now=performance.now(),step=Math.min(changed&&!fading?16:260,Math.max(1,now-lastPaint))/260;
       lastPaint=now;fading=false;
       const visible=[];
       for(const [id,a] of arrows){
@@ -168,7 +180,7 @@ function globeAnnotations(loadScript, unzip, repaint) {
         if(a.alpha!==a.target)fading=true;
         const point=project(a.p);
         if(!point)continue;
-        const edge=Math.min(1,point.x/20,(w-point.x)/20,point.y/20,(h-point.y)/20);
+        const edge=Math.min(1,point.depth*3,point.x/20,(w-point.x)/20,point.y/20,(h-point.y)/20);
         visible.push({a,point,opacity:a.alpha*edge});
       }
       // During a handoff, departing and arriving anchors share the same drawing budget.
@@ -180,26 +192,30 @@ function globeAnnotations(loadScript, unzip, repaint) {
         const {x,y,cd,sd}=point,mph=Math.hypot(a.u,a.v)*1.15077945;
         const dx=a.u*cd-a.v*a.p.sb*sd,dy=-(a.u*center.sb*sd+a.v*(a.p.cb*center.cb+a.p.sb*center.sb*cd));
         ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(dy,dx));
-        ctx.globalAlpha=opacity;
+        ctx.globalAlpha=opacity*visibility;
         glyph(ctx,mph);ctx.restore();
       }
       if(fading)repaint();
-      const message=arrows.size?' · Downwind (mph)':windJob&&!reports.length?' · Loading winds…':' · No recent winds in view';
+      const message=visible.length?'Downwind (mph)':windJob&&!reports.length?'Loading winds…':'No recent winds in view';
       if(note.textContent!==message)note.textContent=message;
-      scale.hidden=!arrows.size;
+      scale.hidden=!visible.length;
     }
     if(cities && zoom>=5){
-      const maxRank=Math.min(10,1+Math.floor(2*Math.log2(zoom/5))),boxes=[];
+      const rank=1.65+2*Math.log2(zoom/5),boxes=[];
       ctx.font='12px system-ui';ctx.lineJoin='round';
       for(const city of cities){
-        if(city.rank>maxRank)break;
+        if(city.rank>Math.min(10,rank))break;
         const point=project(city);if(!point)continue;
-        const {x,y}=point,right=x+ctx.measureText(city.name).width+10;
+        const {x,y}=point,right=x+(city.width??=ctx.measureText(city.name).width)+10;
         if(x<3||y<11||right>w||y+6>h||boxes.some(b=>x-2<b[2]&&right>b[0]&&y-10<b[3]&&y+6>b[1]))continue;
+        const offset=Math.hypot(x/w-.5,y/h-.5);
+        ctx.globalAlpha=Math.min(1,Math.max(0,(rank-city.rank-.4*offset)*2.5));
+        if(!ctx.globalAlpha)continue;
         boxes.push([x-2,y-10,right,y+6]);ctx.fillStyle='#f2debb';ctx.fillRect(x-1.5,y-1.5,3,3);
         ctx.strokeStyle='#13232b';ctx.lineWidth=3;ctx.strokeText(city.name,x+5,y+4);
         ctx.fillStyle='#f2e7cf';ctx.fillText(city.name,x+5,y+4);
       }
+      ctx.globalAlpha=1;
     }
   }
   return {render,setWind};

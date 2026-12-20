@@ -15,8 +15,16 @@ HERE = Path(__file__).resolve().parent
 GLOBE = HERE.parent
 ROOT = GLOBE.parents[1]
 OUT = ROOT / "out"
-BUILD = OUT / "mrww-build"
-SDK = ROOT / "deps/Microsoft.Web.WebView2.1.0.3179.45/build/native"
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--output", type=Path, default=OUT / "Drizzle.exe")
+parser.add_argument("--build-dir", type=Path, default=OUT / "mrww-build")
+args = parser.parse_args()
+exe = args.output.resolve()
+BUILD = args.build_dir.resolve()
+SDK = ROOT / "deps/Microsoft.Web.WebView2.1.0.4402.50/build/native"
+if not (SDK / "x64/WebView2LoaderStatic.lib").is_file():
+    raise SystemExit("WebView2 SDK is missing. Run build.ps1 to install it and build Drizzle.")
+exe.parent.mkdir(parents=True, exist_ok=True)
 BUILD.mkdir(parents=True, exist_ok=True)
 dll = C.WinDLL("cabinet", use_last_error=True)
 handle = C.c_void_p()
@@ -95,9 +103,6 @@ def run(tool,args):
     import shutil
     subprocess.run([shutil.which(tool,path=env["PATH"]),*args],cwd=BUILD,env=env,check=True)
 run("rc.exe",["/nologo","assets.rc"])
-parser=argparse.ArgumentParser()
-parser.add_argument("--output",type=Path,default=OUT/"drizzle-mrww.exe")
-exe=parser.parse_args().output.resolve()
 run("cl.exe",["/nologo","/O1","/GL","/EHsc","/MT","/std:c++17","/DUNICODE","/D_UNICODE",
     "/I"+str(SDK/"include"),"/I"+str(BUILD),str(HERE/"host.cpp"),"assets.res","/Fe:"+str(exe),
     "/link","/LTCG","/OPT:REF","/OPT:ICF","/SUBSYSTEM:WINDOWS","/MANIFEST:EMBED","/MANIFESTINPUT:"+str(ROOT/"app.manifest"),
