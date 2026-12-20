@@ -24,11 +24,21 @@ for i in {1..100}; do
   sleep 2
 done
 adb shell input keyevent 82
+# A brand-new AVD shows Android's full-screen hint over the first map.
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb install artifacts/drizzle-mrww.apk
 start() {
   adb shell am start -W -n com.drizzle.app/.MainActivity
   sleep 18
   adb shell pidof com.drizzle.app
+  if [[ "$1" == foreground ]]; then
+    adb shell uiautomator dump /sdcard/first.xml
+    adb pull /sdcard/first.xml smoke/first.xml
+    if grep -q 'com.android.systemui:id/immersive_cling_title' smoke/first.xml; then
+      adb shell input tap 925 627
+      sleep 3
+    fi
+  fi
   adb exec-out screencap -p > "smoke/$1.png"
   adb shell dumpsys meminfo com.drizzle.app > "smoke/$1.txt"
 }
