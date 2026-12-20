@@ -43,9 +43,19 @@ jobs:
           xcrun simctl io "$id" enumerate | tee build/displays.txt
           xcrun simctl help 2>&1 | grep -Ei 'fold|hinge|pose' || true
           sleep 22
-          for screen in 1 2; do
-            xcrun simctl io "$id" screenshot --display="$screen" "build/display-$screen.png" || true
-          done
+          xcrun simctl io "$id" screenshot --display=1 build/outer.png
+          # simctl can capture both panels but doesn't set the simulator's hinge angle.
+          # This pinned CLI only changes the simulated pose in this unsigned QA job.
+          pose() {
+            npx --yes agent-device@0.22.7 fold "$1" --platform ios --udid "$id"
+            sleep 5
+          }
+          pose open
+          xcrun simctl io "$id" screenshot --display=3 build/inner.png
+          pose half-open
+          xcrun simctl io "$id" screenshot --display=3 build/book.png
+          pose closed
+          xcrun simctl io "$id" screenshot --display=1 build/refolded.png
           sips -g pixelWidth -g pixelHeight build/*.png
           kill -0 "${launch##* }"
           xcrun simctl shutdown "$id"
