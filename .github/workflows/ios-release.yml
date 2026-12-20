@@ -32,6 +32,17 @@ jobs:
       - name: Pack the worldwide globe
         run: python3 prototypes/direct-radar/pack-mobile.py ios/mrww.html
 
+      - name: Check Sirocco with default App Transport Security
+        run: |
+          swift - <<'SWIFT'
+          import Foundation
+          let url = URL(string: "https://sirocco.accuweather.com/nx_mosaic_640x480_public/sir/inmasirus_.gif")!
+          let (data, response) = try await URLSession.shared.data(from: url)
+          guard (response as? HTTPURLResponse)?.statusCode == 200,
+                response.url?.scheme == "https", data.starts(with: "GIF8".utf8) else { exit(1) }
+          print("Sirocco GIF received via HTTPS")
+          SWIFT
+
       # The iDrizzle project references ios/Local.xcconfig as a base config for
       # every target (it supplies DRIZZLE_DEVELOPMENT_TEAM). It is gitignored, so
       # recreate it on the runner with the Team ID from secrets.
@@ -81,10 +92,9 @@ jobs:
       # ---- iDrizzle (iOS + embedded watch) ----
       # Archiving the iDrizzle scheme builds the iOS app AND its embedded
       # iDrizzleWatch Watch App (via the "Embed Watch Content" phase), so a
-      # single archive contains both. Automatic signing reuses the imported
-      # distribution certificate; -allowProvisioningUpdates lets Xcode fetch or
-      # create the App Store profiles for com.idrizzle.app and
-      # com.idrizzle.app.watchkitapp.
+      # single archive contains both. CI has a distribution identity only.
+      # Defer signing to export so each disposable runner doesn't request
+      # another development certificate during archive.
       - name: Archive iDrizzle (iOS + watch)
         run: |
           security unlock-keychain -p "${SIGN_KEYCHAIN_PASSWORD}" "${SIGN_KEYCHAIN_PATH}"
@@ -93,11 +103,9 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath build/iDrizzle.xcarchive \
-            -authenticationKeyPath ~/private_keys/AuthKey_${ASC_KEY_ID}.p8 \
-            -authenticationKeyID "${ASC_KEY_ID}" \
-            -authenticationKeyIssuerID "${ASC_ISSUER_ID}" \
-            -allowProvisioningUpdates \
-            OTHER_CODE_SIGN_FLAGS="--keychain ${SIGN_KEYCHAIN_PATH}" \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
             DEVELOPMENT_TEAM="${TEAM_ID}" \
             archive
 
