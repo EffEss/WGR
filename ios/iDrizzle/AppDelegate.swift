@@ -14,7 +14,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
               url.path == "/id",
               let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
         else { return false }
-        return items.contains { $0.name == "p" && $0.value == "com.idrizzle.app.Clip" }
+        return items.contains { $0.name == "p" && $0.value == "com.idrizzle.app.ChicagoTour" }
     }
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession,

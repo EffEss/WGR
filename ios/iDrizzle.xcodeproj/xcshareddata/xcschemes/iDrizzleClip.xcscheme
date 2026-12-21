@@ -53,7 +53,7 @@
       <EnvironmentVariables>
          <EnvironmentVariable
             key = "_XCAppClipURL"
-            value = "https://appclip.apple.com/id?p=com.idrizzle.app.Clip"
+            value = "https://appclip.apple.com/id?p=com.idrizzle.app.ChicagoTour"
             isEnabled = "YES">
          </EnvironmentVariable>
       </EnvironmentVariables>

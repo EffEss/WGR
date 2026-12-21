@@ -113,7 +113,7 @@ jobs:
           watch="$app/Watch/iDrizzleWatch Watch App.app"
           parentID=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
           clipID=$(plutil -extract CFBundleIdentifier raw "$clip/Info.plist")
-          test "$clipID" = "$parentID.Clip"
+          test "$clipID" = "$parentID.ChicagoTour"
           sed 's/$(AppIdentifierPrefix)/'"${TEAM_ID}."'/g' ios/iDrizzleClip/iDrizzleClip.entitlements > build/clip.plist
           plist=/usr/libexec/PlistBuddy
           "$plist" -c "Add :com.apple.developer.on-demand-install-capable bool true" build/clip.plist

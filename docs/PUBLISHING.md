@@ -17,7 +17,7 @@ For repeatable captures, run `bash tests/capture-apple.sh watch`, `bash tests/ca
 
 ### Before distributing 3.1
 
-Use the existing team and app IDs. Register **com.idrizzle.app.Clip** as an App Clip associated with **com.idrizzle.app**, and provision all three targets. Verify the signed parent and Clip entitlements after export. See [Apple's App Clip instructions](https://developer.apple.com/documentation/appclip/creating-an-app-clip-with-xcode). Upload a new build only when ready, then [configure the default experience](https://developer.apple.com/help/app-store-connect/offer-app-clip-experiences/offer-a-default-app-clip-experience/) with an 1800 × 1200 header, subtitle and action. The simulator launch URL is a test input. Public links depend on Apple's configuration and approval.
+Use the existing team and app IDs. Register **com.idrizzle.app.ChicagoTour** as an App Clip associated with **com.idrizzle.app**, and provision all three targets. Verify the signed parent and Clip entitlements after export. See [Apple's App Clip instructions](https://developer.apple.com/documentation/appclip/creating-an-app-clip-with-xcode). Upload a new build only when ready, then [configure the default experience](https://developer.apple.com/help/app-store-connect/offer-app-clip-experiences/offer-a-default-app-clip-experience/) with an 1800 × 1200 header, subtitle and action. The simulator launch URL is a test input. Public links depend on Apple's configuration and approval.
 
 ## Shipping 3.0.0
 

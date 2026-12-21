@@ -616,7 +616,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.idrizzle.app.Clip;
+				PRODUCT_BUNDLE_IDENTIFIER = com.idrizzle.app.ChicagoTour;
 				PRODUCT_NAME = iDrizzleClip;
 				SKIP_INSTALL = YES;
 				SUPPORTS_MACCATALYST = NO;
@@ -642,7 +642,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.idrizzle.app.Clip;
+				PRODUCT_BUNDLE_IDENTIFIER = com.idrizzle.app.ChicagoTour;
 				PRODUCT_NAME = iDrizzleClip;
 				SKIP_INSTALL = YES;
 				SUPPORTS_MACCATALYST = NO;
