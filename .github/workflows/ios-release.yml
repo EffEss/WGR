@@ -102,6 +102,30 @@ jobs:
             DEVELOPMENT_TEAM="${TEAM_ID}" \
             archive
 
+      # Export re-signs from the archived signatures. The unsigned archive
+      # lacks both the Clip's requested parent and Xcode's implicit entitlements.
+      # Stage them inside-out without requesting a development certificate.
+      - name: Preserve App Clip entitlements for distribution signing
+        run: |
+          set -euo pipefail
+          app=build/iDrizzle.xcarchive/Products/Applications/iDrizzle.app
+          clip="$app/AppClips/iDrizzleClip.app"
+          watch="$app/Watch/iDrizzleWatch Watch App.app"
+          parentID=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
+          clipID=$(plutil -extract CFBundleIdentifier raw "$clip/Info.plist")
+          test "$clipID" = "$parentID.Clip"
+          sed 's/$(AppIdentifierPrefix)/'"${TEAM_ID}."'/g' ios/iDrizzleClip/iDrizzleClip.entitlements > build/clip.plist
+          plist=/usr/libexec/PlistBuddy
+          "$plist" -c "Add :com.apple.developer.on-demand-install-capable bool true" build/clip.plist
+          test "$("$plist" -c 'Print :com.apple.developer.parent-application-identifiers:0' build/clip.plist)" = "$TEAM_ID.$parentID"
+          plutil -create xml1 build/parent.plist
+          "$plist" -c "Add :com.apple.developer.associated-appclip-app-identifiers array" build/parent.plist
+          "$plist" -c "Add :com.apple.developer.associated-appclip-app-identifiers:0 string $TEAM_ID.$clipID" build/parent.plist
+          codesign --force --sign - "$watch"
+          codesign --force --sign - --entitlements build/clip.plist "$clip"
+          codesign --force --sign - --entitlements build/parent.plist "$app"
+          codesign --verify --deep --strict "$app"
+
       - name: Upload iDrizzle to App Store Connect
         run: |
           security unlock-keychain -p "${SIGN_KEYCHAIN_PASSWORD}" "${SIGN_KEYCHAIN_PATH}"
