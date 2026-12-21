@@ -1,8 +1,8 @@
 # Publishing iDrizzle to the App Store
 
-## Testing the 3.1 development branch
+## Testing 3.1
 
-The **iDrizzle** scheme embeds two targets. **iDrizzleWatch** runs the native Watch companion. **iDrizzleClip** opens the interactive Chicago tour on iPhone. All three targets use the marketing version and build number from project settings. The 3.0 archive in review is separate.
+The **iDrizzle** scheme embeds two targets. **iDrizzleWatch** runs the native Watch companion. **iDrizzleClip** opens the interactive Chicago tour on iPhone. All three targets use the marketing version and build number from project settings. The 3.1.0 Android and Windows packages use build 29. Apple build 30.0001 updates the Watch icon. The 3.1.0 tag skips the Apple upload because the release workflow ran manually.
 
 Open `ios/iDrizzle.xcodeproj` with Xcode 26.5 or later. Select an installed simulator and run the corresponding scheme. Xcode builds the phone and Clip pages from the same sources with the bundled, MIT-licensed omggif 1.0.10 decoder. The tracked `Drizzle.xcconfig` optionally reads `Local.xcconfig`. A missing team override is fine on a simulator.
 

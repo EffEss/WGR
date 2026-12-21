@@ -7,10 +7,10 @@ The best*, smallest, worldwide weather application ever made.
 </p>
 
 <p align="center">
-  <strong>Drizzle 3.0 Worldwide</strong><br>
-  <a href="https://github.com/EffEss/WGR/releases/download/windows-3.0.0-portable/Drizzle.exe">Windows x64 · 842.5 KiB</a> &nbsp; · &nbsp;
-  <a href="https://github.com/EffEss/WGR/releases/download/v3.0.0/Drizzle_v3.0.0.apk">Android APK · ~908 KiB</a> &nbsp; · &nbsp;
-  <a href="https://github.com/EffEss/WGR/releases/tag/v3.0.0">Release notes</a>
+  <strong>Drizzle 3.1 Worldwide</strong><br>
+  <a href="https://github.com/EffEss/WGR/releases/download/v3.1.0/Drizzle.exe">Windows x64 · 846 KiB</a> &nbsp; · &nbsp;
+  <a href="https://github.com/EffEss/WGR/releases/download/v3.1.0/Drizzle_v3.1.0.apk">Android APK · ~911 KiB</a> &nbsp; · &nbsp;
+  <a href="https://github.com/EffEss/WGR/releases/tag/v3.1.0">Release notes</a>
 </p>
 
 **Is that rain moving toward me? Which way is the wind blowing?** Drag the globe to your part of the world. Watch the last few scans, then zoom in until you can pick out your town. No ads, accounts, or location permission.
@@ -66,22 +66,35 @@ Select **Europe** for a quick overview. Zoom closer for the native 1 km grid. Op
 
 Regional sources use different color scales. **Info** identifies the active feed and its observation time.
 
+## New in 3.1
+
+Replay recent scans without repeatedly downloading the same European radar files. Drizzle keeps a bounded cache of compressed scans and reuses decoded frames when memory allows. Zoom in for smoother contours on numeric radar grids and sharper color boundaries on US Doppler maps. Japan now uses the tile levels that carry precipitation data.
+
+On Apple Watch, tap the region name to change maps, toggle wind or refresh. The map fills the rest of the face. The new iPhone App Clip flies from the globe to Chicago.
+
+<p align="center">
+  <img src="Assets/screenshots/watch-3.1/World.png" width="28%" alt="Worldwide infrared imagery and wind on Apple Watch">
+  <img src="Assets/screenshots/watch-3.1/Europe.png" width="28%" alt="European radar on Apple Watch">
+  <img src="Assets/screenshots/watch-3.1/Illinois.png" width="28%" alt="Illinois radar on Apple Watch">
+</p>
+
 ## Running Drizzle
 
-| Platform | Drizzle 3.0 | Requirements |
+| Platform | Drizzle 3.1 | Requirements |
 | --- | --- | --- |
-| Windows | `Drizzle.exe` · 862,720 bytes | Windows 10 or 11 x64 with Microsoft Edge WebView2 Runtime |
-| Android | `Drizzle_v3.0.0.apk` · about 908 KiB | Android 7 or later with an up-to-date WebView and WebGL |
+| Windows | `Drizzle.exe` · 866,304 bytes | Windows 10 or 11 x64 with Microsoft Edge WebView2 Runtime |
+| Android | `Drizzle_v3.1.0.apk` · about 911 KiB | Android 7 or later with an up-to-date WebView and WebGL |
 | iPhone and iPad | iDrizzle · Xcode build | iOS or iPadOS 16.4 or later |
-| Apple Watch and Garmin | [Original watch viewers](README-classic.md) | No globe update in this release |
+| Apple Watch | Regional radar, satellite imagery and wind | Paired Apple Watch with watchOS 26.5 or later |
+| Garmin | [Original watch viewer](README-classic.md) | Unchanged in 3.1 |
 
-Download the [portable Windows ZIP](https://github.com/EffEss/WGR/releases/download/windows-3.0.0-portable/Drizzle_v3.0.0.zip) or run the EXE directly. The EXE is unsigned. For Android, the APK is the installable file. Store updates are distributed separately.
+Download the [portable Windows ZIP](https://github.com/EffEss/WGR/releases/download/v3.1.0/Drizzle_v3.1.0.zip) or run the EXE directly. The EXE is unsigned. For Android, the APK is the installable file. Store updates are distributed separately.
 
 Internet access supplies new weather. The map, city labels, borders and time zones ship with the app. Available disk cache and offline playback vary by platform. See the [privacy policy](docs/PRIVACY.md).
 
 **Windows is portable.** Drizzle keeps the WebView2 profile and cached weather in `Cache\Drizzle` beside `Drizzle.exe`. Use a writable folder. Close Drizzle before moving the folder with its cache. Copy just the EXE for a fresh start.
 
-We submitted the original Windows 3.0.0 build to Microsoft for review as a suspected Defender false positive. The [portable update](https://github.com/EffEss/WGR/releases/tag/windows-3.0.0-portable) only changes how Drizzle stores its local data. It leaves the original `%LOCALAPPDATA%\Drizzle-mrww` folder untouched.
+Microsoft reviewed the original Windows 3.0.0 submission and removed the false positive for that build. The [portable update](https://github.com/EffEss/WGR/releases/tag/windows-3.0.0-portable) only changes how Drizzle stores its local data. It leaves the original `%LOCALAPPDATA%\Drizzle-mrww` folder untouched.
 
 ## Where the weather comes from
 
@@ -109,9 +122,9 @@ The original [US viewer](README-classic.md) fit in a 187,392-byte Windows execut
 | Coastlines, state lines and international borders | 384,748 |
 | Country shapes for land and hit testing | 175,250 |
 | City names, locations and display ranks | 68,332 |
-| Globe, time zones, weather decoding and controls | 94,196 |
-| Windows host, icon, manifest, version and alignment | 140,194 |
-| **Total** | **862,720** |
+| Globe, time zones, weather decoding and controls | 97,686 |
+| Windows host, icon, manifest, version and alignment | 140,288 |
+| **Total** | **866,304** |
 
 ## Building
 
@@ -145,13 +158,13 @@ Only use a test key for local testing. The production workflow on `master` signs
 
 Open [ios/iDrizzle.xcodeproj](ios/iDrizzle.xcodeproj) with Xcode 26.5 or later. The [unsigned iOS build](.github/workflows/ios.yml) and local builds pack the globe automatically using the included GIF decoder. Simulator builds work without a team or local signing file.
 
-| 3.1 development scheme | Simulator |
+| 3.1 scheme | Simulator |
 | --- | --- |
 | **iDrizzle** | iPhone, Duo or iPad on a supported runtime |
 | **iDrizzleWatch** | Paired Apple Watch running watchOS 26.5 or later |
 | **iDrizzleClip** | iPhone or Duo, launching directly into the Chicago tour |
 
-For device builds, copy [Local.xcconfig.template](ios/Local.xcconfig.template) to `ios/Local.xcconfig` if needed, then set your team. See [Apple testing and distribution](docs/PUBLISHING.md) for the distinction between this branch and the 3.0 submission.
+For device builds, copy [Local.xcconfig.template](ios/Local.xcconfig.template) to `ios/Local.xcconfig` if needed, then set your team. See [Apple testing and distribution](docs/PUBLISHING.md) for simulator checks and distribution steps.
 
 ### Projection notes
 
