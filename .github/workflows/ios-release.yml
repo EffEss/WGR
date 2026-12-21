@@ -4,7 +4,7 @@ name: iOS Release
 # paired Watch companion and Chicago App Clip together. See docs/PUBLISHING.md.
 on:
   push:
-    tags: ['v*', '!v3.0.0']  # The 3.0.0 Apple build was uploaded separately.
+    tags: ['v*', '!v3.0.0', '!v3.1.0']  # These Apple builds were uploaded separately.
   workflow_dispatch:
 
 jobs:
