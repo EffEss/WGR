@@ -75,11 +75,24 @@ function decodeRegionalGrid(){
     }
     return cells;
   }
-  onmessage=async({data:{g,bytes}})=>{
+  onmessage=async({data:{g,bytes,packed}})=>{
     try{
-      const cells=g.region==='EUROPE'?await europe(bytes,g):await mrms(bytes,g);
+      const cells=packed?await inflate(packed,'deflate'):
+        g.region==='EUROPE'?await europe(bytes,g):await mrms(bytes,g);
+      if(cells.length!==g.width*g.height)throw Error('Incomplete radar grid');
       const grids=overviews(cells,g);
-      postMessage({grids},Object.values(grids).map(a=>a.buffer));
+      const transfer=Object.values(grids).map(a=>a.buffer);
+      // Keep one lossless intensity plane per observation. Rebuild every zoom
+      // level from it without parsing the TIFF/GRIB again after GPU eviction.
+      let compressed;
+      if(!packed && typeof CompressionStream==='function'){
+        try{
+          const stream=new Blob([cells]).stream().pipeThrough(new CompressionStream('deflate'));
+          compressed=new Uint8Array(await new Response(stream).arrayBuffer());
+          transfer.push(compressed.buffer);
+        }catch{} // Keep the original file on runtimes without working DEFLATE.
+      }
+      postMessage({grids,packed:compressed},transfer);
     }catch(e){postMessage({error:String(e)});}
   };
   function overviews(cells,{width,height,region}){
@@ -117,7 +130,46 @@ const desktopRegional=(()=>{
     ALASKA:[5000,2200,184,72,.01],HAWAII:[2600,2200,196,26,.005],GUAM:[2000,1800,140,18,.005]
   };
   const cache=new Map(),inflight=new Map(),decoded=new Map(),jobs=new Map(),prefetches=new Map();
-  const disk=caches.open('regional-radar-v1').catch(()=>null);
+  const disk=(async()=>{try{return await caches.open('regional-radar-v1');}catch{return null;}})();
+  // CacheStorage is optional (notably on iOS app://). The renderer can drop
+  // textures freely without making playback a network operation.
+  const replay=new Map(),evicted=new Map();
+  const limit=64*1024*1024;
+  let replayBytes=0;
+  const keyFor=path=>path.replace('/EUROPE2/','/EUROPE/');
+  function recall(key){
+    const hit=replay.get(key);
+    if(hit){replay.delete(key);replay.set(key,hit);}
+    return hit;
+  }
+  function retain(key,file){
+    if(replay.has(key))return;
+    evicted.delete(key);
+    replay.set(key,file);
+    replayBytes+=(file.packed || file.bytes).byteLength;
+    while(replayBytes>limit || replay.size>512){
+      let old=replay.keys().next().value;
+      // The newest observation is displayed first. Prefer dropping old history
+      // over evicting that newest scan when the loop barely exceeds the limit.
+      if(old.startsWith('/regional/frame/')){
+        const prefix=old.slice(0,old.lastIndexOf('/')+1);
+        for(const id of replay.keys())if(id.startsWith(prefix) && id<old)old=id;
+      }
+      const value=replay.get(old);
+      replay.delete(old);
+      replayBytes-=(value.packed || value.bytes).byteLength;
+      // If even compressed history overflows and disk is unavailable, don't
+      // start downloading the entire loop again on the very next lap.
+      evicted.set(old,Date.now());
+      if(evicted.size>512)evicted.delete(evicted.keys().next().value);
+    }
+  }
+  function checkEviction(key){
+    if(Date.now()-evicted.get(key)<300000){
+      evicted.set(key,Date.now());
+      throw Object.assign(Error('Radar cache capacity reached'),{evicted:true});
+    }
+  }
   let worker,queue=Promise.resolve(),writes=Promise.resolve();
   const compact=t=>new Date(t).toISOString().replace(/\D/g,'').slice(0,14);
   function iso(s){return s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8)+'T'+s.slice(8,10)+':'+s.slice(10,12)+':'+s.slice(12,14)+'Z';}
@@ -126,11 +178,17 @@ const desktopRegional=(()=>{
     if(!r.ok)throw Error(path.split('?')[0]+' unavailable');
     return r;
   }
+  async function diskHit(path){
+    try{return await (await disk)?.match(path);}
+    catch{return null;}
+  }
   // Published frames are immutable. Cache only successfully decoded publisher bytes.
   async function frame(path,remote){
-    const store=await disk;
-    const hit=await store?.match(path);
+    const key=keyFor(path),entry=recall(key);
+    if(entry)return entry;
+    const hit=await diskHit(key);
     if(hit)return {bytes:new Uint8Array(await hit.arrayBuffer()),hit:true};
+    checkEviction(key);
     let r;
     try{r=await response(remote || path);}
     catch(e){
@@ -139,7 +197,9 @@ const desktopRegional=(()=>{
     }
     return {bytes:await readWeather(r),hit:false};
   }
-  function remember(path,file){
+  function remember(path,file,packed){
+    path=keyFor(path);
+    retain(path,packed?{packed,hit:true}:{bytes:file.bytes,hit:true});
     if(file.hit)return;
     writes=writes.then(async()=>{
       const store=await disk;if(!store)return;
@@ -159,11 +219,12 @@ const desktopRegional=(()=>{
       .reduce((a,b)=>!a || b.s>a.s?b:a,null);
     if(!newest)return;
     const endpoint='/regional/frame/'+newest.host+'/'+newest.s;
-    if(prefetches.has(endpoint) || decoded.has('EUROPE-'+newest.s))return;
+    const key=keyFor(endpoint),id='EUROPE-'+newest.s;
+    if(prefetches.has(key) || decoded.has(id) || jobs.has(id) || replay.has(key))return;
     // Overlap the latest raster download with listing the older playback hours.
     const request=frame(endpoint);
-    prefetches.set(endpoint,request);
-    request.catch(()=>{if(prefetches.get(endpoint)===request)prefetches.delete(endpoint);});
+    prefetches.set(key,request);
+    request.catch(()=>{if(prefetches.get(key)===request)prefetches.delete(key);});
     if(prefetches.size>2)prefetches.delete(prefetches.keys().next().value);
   }
   async function imageTimeline(region,now){
@@ -269,13 +330,12 @@ const desktopRegional=(()=>{
       });
       return recordCatalog(cacheKey,now,frames);
     })().catch(async error=>{
-      const store=await disk;
-      const saved=await store?.match('/regional/catalog/'+cacheKey);
+      const saved=prev?.frames || await (await diskHit('/regional/catalog/'+cacheKey))?.json();
       if(!saved)throw error;
       const frames=[];
-      for(const tick of await saved.json()){
+      for(const tick of saved){
         const endpoint=tick.india?.endpoint || tick.layers[0]?.endpoint;
-        if(endpoint && await store.match(endpoint))frames.push(tick);
+        if(endpoint && (replay.has(keyFor(endpoint)) || await diskHit(keyFor(endpoint))))frames.push(tick);
       }
       if(!frames.length)throw error;
       const result={checked:now,frames,offline:true};cache.set(cacheKey,result);return result;
@@ -285,8 +345,9 @@ const desktopRegional=(()=>{
   async function grid(g,step){
     if(decoded.has(g.id))return decoded.get(g.id)[step];
     if(!jobs.has(g.id)){
-      const fileRequest=prefetches.get(g.endpoint) || frame(g.endpoint);
-      prefetches.delete(g.endpoint);
+      const key=keyFor(g.endpoint);
+      const fileRequest=prefetches.get(key) || frame(g.endpoint);
+      prefetches.delete(key);
       // Serialize decoding, not network and disk I/O.
       const work=fileRequest.then(file=>{
         const decode=queue.then(async()=>{
@@ -294,12 +355,12 @@ const desktopRegional=(()=>{
             const url=URL.createObjectURL(new Blob(['('+decodeRegionalGrid.toString()+')()'],{type:'text/javascript'}));
             worker=new Worker(url);URL.revokeObjectURL(url);
           }
-          const grids=await new Promise((resolve,reject)=>{
-            worker.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data.grids);
+          const {grids,packed}=await new Promise((resolve,reject)=>{
+            worker.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data);
             worker.onerror=e=>{worker.terminate();worker=null;reject(Error(e.message));};
-            worker.postMessage({g,bytes:file.bytes});
+            worker.postMessage({g,bytes:file.bytes,packed:file.packed});
           });
-          remember(g.endpoint,file);
+          if(!file.packed)remember(g.endpoint,file,packed);
           decoded.set(g.id,grids);
           if(decoded.size>(typeof decodeMobileGif==='function'?1:3))decoded.delete(decoded.keys().next().value);
           return grids;
@@ -313,10 +374,23 @@ const desktopRegional=(()=>{
   }
   async function japanTile(stamp,z,x,y){
     const path='/regional/japan-tile/'+stamp+'/'+z+'/'+x+'/'+y;
-    const r=await fetch(path,{cache:'no-store'});
-    if(r.status===404)return null;
-    if(!r.ok)throw Error('JMA radar tile unavailable');
-    return createImageBitmap(new Blob([await readWeather(r)],{type:'image/png'}));
+    // Bitmaps are closed after drawing, so share the PNG, not the bitmap.
+    const decode=file=>file.empty?null:createImageBitmap(new Blob([file.bytes],{type:'image/png'}));
+    const hit=recall(path);
+    if(hit)return decode(hit);
+    if(inflight.has(path))return decode((await inflight.get(path)).file);
+    checkEviction(path);
+    const job=(async()=>{
+      const r=await fetch(path,{cache:'no-store'});
+      if(!r.ok && r.status!==404)throw Error('JMA radar tile unavailable');
+      const file=r.ok?{bytes:await readWeather(r)}:{bytes:new Uint8Array(0),empty:true};
+      const tile=await decode(file);
+      retain(path,file);
+      return {tile,file};
+    })();
+    inflight.set(path,job);
+    try{return (await job).tile;}
+    finally{inflight.delete(path);}
   }
   return {list,grid,frame,remember,japanTile};
 })();

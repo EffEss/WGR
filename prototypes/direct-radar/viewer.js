@@ -39,7 +39,7 @@ async function globe() {
   shader(gl.VERTEX_SHADER,'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}');
   shader(gl.FRAGMENT_SHADER,`
     precision highp float;
-    uniform vec2 screen,cam,extent,maskExtent;
+    uniform vec2 screen,cam,extent,maskExtent,texSize;
     uniform vec4 grid, transform, adjust, landBounds;
     uniform float zoom,mode,opacity,phase;
     uniform sampler2D tex, geographyMap, coverageMap, landDetail, weatherResult;
@@ -86,6 +86,90 @@ async function globe() {
       float alpha=echo.a*weight;
       return vec4(echo.rgb*alpha,alpha);
     }
+    // sinc(x) * sinc(x/2) at the four offsets, sharing one trig pair.
+    vec4 lanczosWeights(float f){
+      if(f<.0001)return vec4(0.,1.,0.,0.);
+      if(f>.9999)return vec4(0.,0.,1.,0.);
+      float s=sin(.5*pi*f),c=cos(.5*pi*f);
+      vec4 d=vec4(1.+f,f,1.-f,2.-f);
+      return (4.*s*c/(pi*pi))*vec4(-c,s,c,-s)/(d*d);
+    }
+    vec4 tap(vec2 cell){
+      vec2 uv=cell/texSize;
+      if(mode==3. && transform.z>0.)uv.x=fract(uv.x);
+      vec4 v=texture2D(tex,uv);
+      if(mode>2.5)return v.a>0.?v:vec4(0.);
+      // Scalar reflectivity stays in half-dBZ codes until after interpolation.
+      float code=floor(v.r*255.+.5),dbz=(code-66.)*.5;
+      if(dbz<(mode>1.5?-6.:0.))return vec4(0.);
+      float a=mode>1.5?clamp(.48+dbz*.023,.36,1.):clamp(.40+dbz*.025,.40,.96);
+      return vec4(vec3(code),a);
+    }
+    vec4 premul(vec4 v){return vec4(v.rgb*v.a,v.a);}
+    // Sirocco radar has discrete colors (including different precipitation
+    // types), not a reflectivity channel. Filter membership in each local
+    // color band so the interior of a return keeps the original GIF color.
+    vec4 matches(vec4 v,vec4 a,vec4 b,vec4 c,vec4 d){
+      return vec4(float(all(equal(v,a))),float(all(equal(v,b))),
+                  float(all(equal(v,c))),float(all(equal(v,d))));
+    }
+    vec4 gifRadar(vec2 uv,float scale){
+      if(scale<=1.)return tap(uv*texSize);
+      vec2 p=uv*texSize-.5,origin=floor(p)+.5,f=fract(p);
+      vec4 a=tap(origin),b=tap(origin+vec2(1.,0.));
+      vec4 c=tap(origin+vec2(0.,1.)),d=tap(origin+vec2(1.));
+      if(all(equal(a,b)) && all(equal(a,c)) && all(equal(a,d)))return a;
+      vec4 wx=lanczosWeights(f.x),wy=lanczosWeights(f.y);
+      vec4 votes=wy.y*(wx.y*matches(a,a,b,c,d)+wx.z*matches(b,a,b,c,d))+
+                 wy.z*(wx.y*matches(c,a,b,c,d)+wx.z*matches(d,a,b,c,d));
+      for(int j=0;j<4;j++){
+        for(int i=0;i<4;i++){
+          if(i==0||i==3||j==0||j==3){
+            vec4 neighbor=tap(origin+vec2(float(i)-1.,float(j)-1.));
+            votes+=wx[i]*wy[j]*matches(neighbor,a,b,c,d);
+          }
+        }
+      }
+      // Count repeated colors once. Only antialias the contour itself,
+      // tapering the transition as the source cell grows on screen.
+      if(all(equal(b,a)))votes.y=-2.;
+      if(all(equal(c,a)) || all(equal(c,b)))votes.z=-2.;
+      if(all(equal(d,a)) || all(equal(d,b)) || all(equal(d,c)))votes.w=-2.;
+      float best=max(max(votes.x,votes.y),max(votes.z,votes.w));
+      vec4 w=max(vec4(0.),vec4(1.)+(votes-best)*scale);
+      vec4 v=(a*w.x+b*w.y+c*w.z+d*w.w)/dot(w,vec4(1.));
+      if(scale<2.){
+        vec4 nearest=f.y<.5?(f.x<.5?a:b):(f.x<.5?c:d);
+        v=mix(nearest,v,smoothstep(1.,2.,scale));
+      }
+      return vec4(v.rgb/max(.000001,v.a),v.a);
+    }
+    vec3 visibleMin(vec4 v){return v.a>0.?v.rgb:vec3(256.);}
+    vec4 lanczos2(vec2 uv){
+      vec2 p=uv*texSize-.5, origin=floor(p)+.5, f=fract(p);
+      vec4 a=tap(origin),b=tap(origin+vec2(1.,0.));
+      vec4 c=tap(origin+vec2(0.,1.)),d=tap(origin+vec2(1.));
+      vec4 lo=min(min(a,b),min(c,d)),hi=max(max(a,b),max(c,d));
+      // Most of a weather texture is transparent. Do not pull echoes in
+      // from the negative lobes or pay for 12 more taps in uniform areas.
+      if(all(equal(lo,hi)))return a;
+      vec4 wx=lanczosWeights(f.x),wy=lanczosWeights(f.y);
+      vec4 center=mix(mix(premul(a),premul(b),f.x),mix(premul(c),premul(d),f.x),f.y);
+      vec4 sum=wy.y*(wx.y*premul(a)+wx.z*premul(b))+
+               wy.z*(wx.y*premul(c)+wx.z*premul(d));
+      for(int j=0;j<4;j++){
+        for(int i=0;i<4;i++){
+          if(i==0||i==3||j==0||j==3)
+            sum+=wx[i]*wy[j]*premul(tap(origin+vec2(float(i)-1.,float(j)-1.)));
+        }
+      }
+      // Limit ringing to local colors and opacity. A transparent neighbor
+      // contributes no color, even if its GIF pixel held a city or border.
+      vec3 low=min(min(visibleMin(a),visibleMin(b)),min(visibleMin(c),visibleMin(d)));
+      vec4 color=sum.a>.045 && center.a>.002?sum:center;
+      float alpha=center.a>.002?clamp(sum.a,lo.a,hi.a):center.a;
+      return vec4(clamp(color.rgb/max(.000001,color.a),low,hi.rgb),alpha);
+    }
     void main(){
       vec2 p=(2.*gl_FragCoord.xy-screen)/(min(screen.x,screen.y)*zoom);
       float d=dot(p,p);
@@ -115,11 +199,12 @@ async function globe() {
           uv=vec2(.5)+meters*vec2(1.,-1.)/(2.*grid.z);
         }else uv=vec2(mod(geo.x-grid.x,360.),grid.y-geo.y)/grid.zw;
         if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))discard;
-        gl_FragColor=weather(texture2D(tex,uv),1.);
+        gl_FragColor=weather(lanczos2(uv),1.);
         return;
       }
       if(mode>2.5){
         vec2 uv;
+        float cellAngle=0.;
         float longitude=degrees(lon);
         if(mode<3.5){
           float merc=degrees(log(tan(pi*.25+clamp(lat,-1.566,1.566)*.5)));
@@ -127,6 +212,7 @@ async function globe() {
         } else if(mode<4.5){
           float delta=mod(lon-grid.x+pi,2.*pi)-pi;
           float rho=grid.z/pow(tan(pi*.25+clamp(lat,-1.566,1.566)*.5),grid.y);
+          cellAngle=cos(lat)*min(transform.z/texSize.x,transform.w/texSize.y)/(rho*grid.y*adjust.y);
           vec2 xy=vec2(rho*sin(grid.y*delta),grid.w-rho*cos(grid.y*delta));
           float s=sin(adjust.x),c=cos(adjust.x);
           vec2 center=transform.xy+.5*transform.zw;
@@ -136,6 +222,7 @@ async function globe() {
           uv=vec2(p.x,1.-p.y);
         } else {
           float dx=mod(longitude-grid.x+180.,360.)-180.;
+          cellAngle=radians(min(cos(lat)/grid.z,1./grid.w));
           // The WGR state calibration increases Y northward from the bottom of the GIF.
           vec2 pixel=vec2(dx*grid.z,(degrees(lat)-grid.y)*grid.w)+vec2(320.,240.)+transform.xy;
           uv=vec2(pixel.x,480.-pixel.y)/vec2(640.,480.);
@@ -143,7 +230,14 @@ async function globe() {
         if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))discard;
         float horizontal=mode<3.5 && transform.z>0.?1.:smoothstep(0.,.055,min(uv.x,1.-uv.x));
         float edge=horizontal*smoothstep(0.,.045,min(uv.y,1.-uv.y));
-        vec4 echo=texture2D(tex,uv);
+        if(phase<.5 && (mode<3.5 || edge>=1.)){
+          gl_FragColor=vec4(0.,0.,0.,opacity*edge);
+          return;
+        }
+        // Projected screen pixels per GIF cell, accounting for latitude,
+        // the selected mosaic's calibration and the actual viewport size.
+        float scale=.5*min(screen.x,screen.y)*zoom*cellAngle;
+        vec4 echo=mode<3.5?lanczos2(uv):gifRadar(uv,scale);
         // Feather the dry coverage edge. A real echo retains its full opacity.
         float weight=mode>3.5?mix(edge,1.,echo.a):edge;
         gl_FragColor=weather(echo,opacity*weight);
@@ -152,21 +246,23 @@ async function globe() {
       vec2 xy=mode>1.5?opera(lon,lat):vec2(grid.x+mod(degrees(lon)-grid.x,360.),degrees(lat));
       vec2 uv=(xy-grid.xy)/vec2(grid.z,-grid.w);
       if(any(lessThan(uv,vec2(0.)))||any(greaterThanEqual(uv,extent)))discard;
-      float code=floor(texture2D(tex,uv).r*255.+.5);
-      float covered=texture2D(coverageMap,uv*maskExtent/extent).r;
-      if(code<.5)discard;
-      float dbz=(code-2.)*.5-32.;
-      float weight=covered>0.?1.:0.;
-      if(code<1.5 || dbz<(mode>1.5?-6.:0.)){
-        gl_FragColor=weather(vec4(0.),weight);
+      if(phase<.5){
+        // Keep clear vs missing coverage discrete. Only the sub-cell echo
+        // fringe can attenuate an underlying layer outside this coverage.
+        float code=floor(texture2D(tex,uv).r*255.+.5);
+        float covered=texture2D(coverageMap,uv*maskExtent/extent).r;
+        float weight=1.;
+        if(code<.5 || (covered<=0. && code<(mode>1.5?54.:66.)))weight=lanczos2(uv).a;
+        gl_FragColor=vec4(0.,0.,0.,weight);
         return;
       }
-      if(mode>1.5)gl_FragColor=weather(vec4(operaPalette(dbz),clamp(.48+dbz*.023,.36,1.)),1.);
-      else gl_FragColor=weather(vec4(palette(dbz),clamp(.40+dbz*.025,.40,.96)),1.);
+      vec4 echo=lanczos2(uv);
+      float dbz=(echo.r-66.)*.5;
+      gl_FragColor=weather(vec4(mode>1.5?operaPalette(dbz):palette(dbz),echo.a),1.);
     }`);
   gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
   gl.useProgram(program);
-  const u=Object.fromEntries(['screen','cam','extent','maskExtent','grid','zoom','mode','transform','adjust','opacity','phase','landBounds'].map(n=>[n,gl.getUniformLocation(program,n)]));
+  const u=Object.fromEntries(['screen','cam','extent','maskExtent','texSize','grid','zoom','mode','transform','adjust','opacity','phase','landBounds'].map(n=>[n,gl.getUniformLocation(program,n)]));
   const fullscreen=gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER,fullscreen);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
   const p=gl.getAttribLocation(program,'p');gl.enableVertexAttribArray(p);
@@ -476,7 +572,8 @@ async function globe() {
     };
   }
   function japanFrame(frame){
-    const z=zoom>=48?8:zoom>=24?7:zoom>=12?6:5, n=2**z;
+    // JMA hrpns can return transparent placeholder PNGs at levels 5 and 7.
+    const z=zoom>=48?8:zoom>=12?6:4, n=2**z;
     const {dx,north,south}=viewBounds();
     const col=x=>Math.floor((x+180)/360*n);
     const row=y=>Math.floor((.5-Math.asinh(Math.tan(y*rad))/(2*Math.PI))*n);
@@ -497,7 +594,8 @@ async function globe() {
       if(!tile)return;
       ctx.drawImage(tile,x*256,y*256);tile.close();
     });
-    if(results.some(r=>r.status==='rejected'))throw Error('Incomplete JMA radar frame');
+    const failed=results.find(r=>r.status==='rejected');
+    if(failed)throw failed.reason;
     return surface.transferToImageBitmap();
   }
   async function loadRaster(frame){
@@ -555,10 +653,10 @@ async function globe() {
       im=new Image();im.src='data:image/png;base64,'+indiaImages.get(frame.key);
       indiaImages.delete(frame.key);await im.decode();
     }
-    const t=texture(),size=im.width*im.height*4;
+    const {width,height}=im,t=texture(),size=width*height*4;
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);
     im.close?.();
-    return {frame:{...frame,bounds},t,size};
+    return {frame:{...frame,bounds},t,size,width,height};
   }
   async function requestGeography(preload=false){
     if((zoom<2.2 && !preload) || detailedCountries || loadingGeography)return;
@@ -632,7 +730,7 @@ async function globe() {
           const frame=gif.frame(i);
           if(readTime)readTime(frame);
           const pixels=extractSiroccoWeather(frame,satellite);
-          frames.push(texture(satellite));
+          frames.push(texture());
           gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
         }
         return frames;
@@ -646,7 +744,7 @@ async function globe() {
       await decoder.tracks.ready;
       for(let i=0;i<decoder.tracks.selectedTrack.frameCount;i++){
         const {image}=await decoder.decode({frameIndex:i});
-        const t=texture(satellite);
+        const t=texture();
         frames.push(t);
         try{
           context.clearRect(0,0,640,480);context.drawImage(image,0,0,640,480);
@@ -859,6 +957,7 @@ async function globe() {
       gl.uniform4fv(u.transform,[transform[0],transform[1],transform[2] || 0,transform[3] || 0]);
       if(f.c)gl.uniform4fv(u.adjust,f.c);
       gl.uniform1f(u.opacity,opacity*detail);
+      gl.uniform2f(u.texSize,640,480);
       gl.bindTexture(gl.TEXTURE_2D,image.frame);
       drawWeatherSource();
     }
@@ -948,6 +1047,7 @@ async function globe() {
     if(!only)for(const {grid:f,item,mask} of layers){
       const width=item.w*item.step,height=item.h*item.step;
       gl.uniform2f(u.extent,f.width/width,f.height/height);
+      gl.uniform2f(u.texSize,item.w,item.h);
       gl.uniform2f(u.maskExtent,f.width/(mask.w*mask.step),f.height/(mask.h*mask.step));
       gl.uniform4f(u.grid,f.west,f.north,f.dx*width,f.dy*height);
       gl.uniform1f(u.mode,f.projection==='opera-laea'?2:1);
@@ -956,6 +1056,7 @@ async function globe() {
     }
     drawGifs(false,only);
     if(displayedRaster){
+      gl.uniform2f(u.texSize,displayedRaster.width,displayedRaster.height);
       gl.uniform1f(u.phase,1);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
       gl.uniform1f(u.mode,displayedRaster.frame.region==='JAPAN'?6.4:displayedRaster.frame.region==='SINGAPORE'?6.25:6);gl.uniform4fv(u.grid,displayedRaster.frame.bounds);
       gl.bindTexture(gl.TEXTURE_2D,displayedRaster.t);gl.drawArrays(gl.TRIANGLES,0,3);
@@ -1109,11 +1210,18 @@ async function globe() {
       }));
     active=new Set([...next.flatMap(({grid,step,reference})=>[grid.id+'-'+step,reference.id+'-8']),
       ...layers.flatMap(({grid,item,reference})=>[grid.id+'-'+item.step,reference.id+'-8'])]);
+    let evicted=false;
     const [result,raster]=await Promise.all([Promise.allSettled(next.map(async ({grid,step,reference})=>{
       const [item,mask]=await Promise.all([load(grid,step),load(reference,8)]);
       return {grid,item,reference,mask};
-    })),loadRaster(tick.india).catch(()=>false)]);
+    })),loadRaster(tick.india).catch(error=>{evicted=error?.evicted;return false;})]);
     if(version!==revision)return;
+    // A very large history without disk backing may exceed the replay budget.
+    // Keep playing the available observations instead of losing all radar.
+    if(ticks===regionalTicks && ticks.length>1 && (evicted || result.some(r=>r.reason?.evicted))){
+      regionalTicks=ticks.filter(t=>t!==tick);
+      return refreshView();
+    }
     const failed=raster===false || result.some(r=>r.status==='rejected');
     if(failed && regionalTicks.length && (tick.india?.endpoint || tick.india?.region==='JAPAN' || tick.layers.some(f=>f.endpoint))){
       regionalIssue=desktopRegion()+' scan unavailable · using fallback imagery';
@@ -1190,6 +1298,7 @@ async function globe() {
     await refreshView();
   }
   let settle,cameraAnimation,finishCamera,tourRun;
+  const maxZoom=800; // Allow a ~34 km wide view even on a widescreen monitor.
   function refreshCamera(){
     if(displayedTick && ticks.length && updateClockZone())updateStatus(lastStatusFailure);
     requestGeography();requestIndia();updateLand();chooseGifs();
@@ -1206,7 +1315,7 @@ async function globe() {
   }
   function move(dx,dy,by){
     cancelCamera();
-    lon=projectedLon(lon+dx);lat=clamp(lat+dy,-89,89);zoom=clamp(zoom*by,.60,120);
+    lon=projectedLon(lon+dx);lat=clamp(lat+dy,-89,89);zoom=clamp(zoom*by,.60,maxZoom);
     cameraChanged();
   }
   function focus(x,y,targetZoom,{duration=350,turns=0,deferRefresh=false}={}) {
@@ -1220,7 +1329,7 @@ async function globe() {
       const progress=Math.min((now-start)/duration,1), amount=progress*progress*(3-2*progress);
       lon=projectedLon(fromLon+dx*amount);
       lat=fromLat+(y-fromLat)*amount;
-      zoom=clamp(fromZoom*zoomRatio**amount,.60,120);
+      zoom=clamp(fromZoom*zoomRatio**amount,.60,maxZoom);
       if(now-lastTerrainUpdate>=120){updateLand();lastTerrainUpdate=now;}
       if(progress<1){repaint();cameraAnimation=requestAnimationFrame(step);}
       else{
@@ -1388,7 +1497,7 @@ async function globe() {
     if(location.hash.length>1)try{
       const [x,y,z,key,wind,play]=JSON.parse(decodeURIComponent(location.hash.slice(1)));
       if([x,y,z].every(Number.isFinite) && Math.abs(x)<=180 && Math.abs(y)<=89 &&
-          z>=.6 && z<=120 && Object.hasOwn(positions,key)){
+          z>=.6 && z<=maxZoom && Object.hasOwn(positions,key)){
         lon=x;lat=y;zoom=z;$('region').value=key;
         annotations.setWind(wind===true);
         playing=play===true;$('play').textContent=playing?'Pause':'Play';
