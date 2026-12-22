@@ -58,8 +58,8 @@ android {
         targetSdk = 37
         // versionCode tracks the sequential build count N (the integer part of
         // CFBundleVersion's N.WAIS scheme; see .github/copilot-instructions.md).
-        versionCode = 29
-        versionName = "3.1.0"
+        versionCode = 31
+        versionName = "3.1.1"
     }
 
     signingConfigs {

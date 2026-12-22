@@ -3,14 +3,14 @@
 The best*, smallest, worldwide weather application ever made.
 
 <p align="center">
-  <img src="Assets/appicon_mrww_256.png" alt="Drizzle's radar drop against the Earth" width="152">
+  <img src="Assets/appicon_mrww_256.png" alt="Drizzle globe icon with a black outline around the radar drop" width="152">
 </p>
 
 <p align="center">
-  <strong>Drizzle 3.1 Worldwide</strong><br>
-  <a href="https://github.com/EffEss/WGR/releases/download/v3.1.0/Drizzle.exe">Windows x64 · 846 KiB</a> &nbsp; · &nbsp;
-  <a href="https://github.com/EffEss/WGR/releases/download/v3.1.0/Drizzle_v3.1.0.apk">Android APK · ~911 KiB</a> &nbsp; · &nbsp;
-  <a href="https://github.com/EffEss/WGR/releases/tag/v3.1.0">Release notes</a>
+  <strong>Drizzle 3.1.1 Worldwide</strong><br>
+  <a href="https://github.com/EffEss/WGR/releases/download/v3.1.1/Drizzle.exe">Windows x64 · 841.5 KiB</a> &nbsp; · &nbsp;
+  <a href="https://github.com/EffEss/WGR/releases/download/v3.1.1/Drizzle_v3.1.1.apk">Android APK · ~854 KiB</a> &nbsp; · &nbsp;
+  <a href="https://github.com/EffEss/WGR/releases/tag/v3.1.1">Release notes</a>
 </p>
 
 **Is that rain moving toward me? Which way is the wind blowing?** Drag the globe to your part of the world. Watch the last few scans, then zoom in until you can pick out your town. No ads, accounts, or location permission.
@@ -80,15 +80,15 @@ On Apple Watch, tap the region name to change maps, toggle wind or refresh. The 
 
 ## Running Drizzle
 
-| Platform | Drizzle 3.1 | Requirements |
+| Platform | Drizzle 3.1.1 | Requirements |
 | --- | --- | --- |
-| Windows | `Drizzle.exe` · 866,304 bytes | Windows 10 or 11 x64 with Microsoft Edge WebView2 Runtime |
-| Android | `Drizzle_v3.1.0.apk` · about 911 KiB | Android 7 or later with an up-to-date WebView and WebGL |
-| iPhone and iPad | iDrizzle · Xcode build | iOS or iPadOS 16.4 or later |
+| Windows | `Drizzle.exe` · 861,696 bytes | Windows 10 or 11 x64 with Microsoft Edge WebView2 Runtime |
+| Android | `Drizzle_v3.1.1.apk` · about 854 KiB | Android 7 or later with an up-to-date WebView and WebGL |
+| iPhone and iPad | [iDrizzle](https://apps.apple.com/app/id6775106474) | iOS or iPadOS 16.4 or later |
 | Apple Watch | Regional radar, satellite imagery and wind | Paired Apple Watch with watchOS 26.5 or later |
 | Garmin | [Original watch viewer](README-classic.md) | Unchanged in 3.1 |
 
-Download the [portable Windows ZIP](https://github.com/EffEss/WGR/releases/download/v3.1.0/Drizzle_v3.1.0.zip) or run the EXE directly. The EXE is unsigned. For Android, the APK is the installable file. Store updates are distributed separately.
+Download the [portable Windows ZIP](https://github.com/EffEss/WGR/releases/download/v3.1.1/Drizzle_v3.1.1.zip) or run the EXE directly. The EXE is unsigned. For Android, the APK is the installable file. Store updates are distributed separately.
 
 Internet access supplies new weather. The map, city labels, borders and time zones ship with the app. Available disk cache and offline playback vary by platform. See the [privacy policy](docs/PRIVACY.md).
 
@@ -115,7 +115,9 @@ The globe displays observations. On a slow or delayed feed, check the source tim
 
 One WebGL viewer runs inside WebView2, Android WebView and WKWebView. Drizzle extracts the weather pixels from images and projects them onto a common map. The operating system supplies the browser engine. Weather arrives on demand.
 
-The original [US viewer](README-classic.md) fit in a 187,392-byte Windows executable. Worldwide adds 7,342 cities, 258 country or territory entries and 254,785 vertices across the map layers. The build packs the coordinates losslessly. The Windows and Android packages each fit below 1 MB before runtime data and cache.
+The original [US viewer](README-classic.md) fit in a 187,392-byte Windows executable. Worldwide adds 7,342 cities, 258 country or territory entries and 254,785 vertices across the map layers. The build packs the coordinates losslessly. The Windows EXE and Android APK each fit below 1 MB before runtime data and cache.
+
+The same globe and radar drop appear on Windows, iOS and Android. The 1024 px Apple icon shrank from 594,380 to 27,734 bytes. In comparable unsigned Xcode builds, the combined iPhone, Watch and App Clip bundles went from 6.18 MB to 4.07 MB. App Store downloads vary by device.
 
 | Inside the Windows EXE | Bytes |
 | --- | ---: |
@@ -123,8 +125,8 @@ The original [US viewer](README-classic.md) fit in a 187,392-byte Windows execut
 | Country shapes for land and hit testing | 175,250 |
 | City names, locations and display ranks | 68,332 |
 | Globe, time zones, weather decoding and controls | 97,686 |
-| Windows host, icon, manifest, version and alignment | 140,288 |
-| **Total** | **866,304** |
+| Windows host, icon, manifest, version and alignment | 135,680 |
+| **Total** | **861,696** |
 
 ## Building
 
@@ -147,7 +149,6 @@ The [Android workflow](.github/workflows/android.yml) packs the globe, enables R
 
 ```sh
 cd android
-python3 -m pip install Pillow==13.0.0
 python3 prepare.py
 gradle -PdrizzleTestSigning=true assembleRelease
 ```

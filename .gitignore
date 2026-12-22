@@ -45,7 +45,6 @@ android/app/build/
 android/build/
 android/app/src/main/assets/
 android/app/src/main/globe/
-android/app/src/main/res/mipmap-*/ic_launcher.png
 android/app/src/main/res/mipmap-*/ic_launcher_round.png
 android/keystore.properties
 android/app/*.jks
