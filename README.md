@@ -10,7 +10,7 @@ The best*, smallest, worldwide weather application ever made.
   <strong>Drizzle 3.1.1 Worldwide</strong><br>
   <a href="https://github.com/EffEss/WGR/releases/download/v3.1.1/Drizzle.exe">Windows x64 · 862 KB</a> &nbsp; · &nbsp;
   <a href="https://github.com/EffEss/WGR/releases/download/v3.1.1/Drizzle_v3.1.1.apk">Android APK · 874 KB</a> &nbsp; · &nbsp;
-  <a href="https://apps.apple.com/app/id6775106474">iPhone and iPad · 809–810 KB</a><br>
+  <a href="https://apps.apple.com/app/id6775106474">iPhone and iPad · 928 KB</a><br>
   <a href="#how-it-stays-small">Compare download sizes</a> &nbsp; · &nbsp;
   <a href="https://github.com/EffEss/WGR/releases/tag/v3.1.1">Release notes</a>
 </p>
@@ -115,25 +115,29 @@ The globe displays observations. On a slow or delayed feed, check the source tim
 
 ## How it stays small
 
-**Drizzle 3.1.1 comes in under 900 KB on Windows, Android, iPhone and iPad.** The Windows EXE is still 4.6 times the size of the [original US-only viewer](README-classic.md). It now carries a globe with 7,342 cities, 258 countries and territories, and 254,785 map vertices.
+**Drizzle 3.1.1 downloads are under 1 MB on Windows, Android, iPhone, iPad and Apple Watch.** The Windows EXE is still 4.6 times the size of the [original US-only viewer](README-classic.md). It now carries a globe with 7,342 cities, 258 countries and territories, and 254,785 map vertices.
 
 | Download | US-only | Worldwide 3.1.0 | Worldwide 3.1.1 |
 | --- | ---: | ---: | ---: |
 | Windows EXE | 187 KB | 866 KB | **862 KB** |
 | Android APK | ~222 KB | 933 KB | **874 KB** |
-| iPhone | ~176 KB | 1.52–1.55 MB | **810 KB** |
-| iPad | — | 1.55 MB | **809–810 KB** |
+| iPhone | ~176 KB | 1.52–1.55 MB | **928 KB** |
+| iPad | — | 1.55 MB | **928 KB** |
+| Apple Watch | — | 918–933 KB | **329–345 KB** |
 
 Windows and Android sizes are the release files rounded to the nearest 1,000 bytes. The original mobile figures are estimates from the classic README. Apple’s figures are App Store Connect estimates for each device. Weather downloads and cache are separate.
 
-The same globe and radar drop now appear on all three platforms. The 1024 px Apple icon shrank from 594,380 to 27,734 bytes. Apple estimates a **48%** smaller download for most iPhones without reducing map detail or radar resolution.
+The same globe and radar drop now appear on all three platforms. The 1024 px Apple icon shrank from 594,380 to 27,734 bytes. Compared with 3.1.0, Apple estimates **39–40% smaller downloads on iPhone** and **63–64% smaller downloads on Apple Watch**. Map detail and radar resolution are unchanged.
 
 | Apple size estimate | 3.1.0 (30.1) | 3.1.1 (31.1111) |
 | --- | ---: | ---: |
-| iPhone installed | 2.14–2.18 MB | **1.43 MB** |
-| iPad installed | 2.18 MB | **1.43 MB** |
-| Universal download | 3.27 MB | **846 KB** |
-| Universal installed | 4.30 MB | **1.48 MB** |
+| iPhone installed | 2.14–2.18 MB | **1.56–1.57 MB** |
+| iPad installed | 2.18 MB | **1.57 MB** |
+| Apple Watch installed | 1.41 MB | **830–835 KB** |
+| Universal download | 3.27 MB | **1.96 MB** |
+| Universal installed | 4.30 MB | **2.98 MB** |
+
+Apple reports the **Chicago Tour App Clip** separately. On iPhone, the 3.1.1 Clip is an 810 KB download and uses 1.43 MB once installed.
 
 One WebGL viewer runs inside WebView2, Android WebView and WKWebView. The operating system supplies the browser engine. Drizzle packs the map coordinates losslessly and fetches weather on demand.
 
