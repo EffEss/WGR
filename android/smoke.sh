@@ -27,6 +27,16 @@ adb shell input keyevent 82
 # A brand-new AVD shows Android's full-screen hint over the first map.
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb install artifacts/drizzle-mrww.apk
+# Capture the installed package icon in both the launcher and App info.
+adb shell input keyevent HOME
+sleep 3
+adb shell input swipe 540 1800 540 300 300
+sleep 2
+adb exec-out screencap -p > smoke/launcher.png
+adb shell am start -W -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:com.drizzle.app
+sleep 2
+adb exec-out screencap -p > smoke/app-info.png
+adb shell input keyevent HOME
 start() {
   adb shell am start -W -n com.drizzle.app/.MainActivity
   sleep 18

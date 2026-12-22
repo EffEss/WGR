@@ -147,7 +147,6 @@ The [Android workflow](.github/workflows/android.yml) packs the globe, enables R
 
 ```sh
 cd android
-python3 -m pip install Pillow==13.0.0
 python3 prepare.py
 gradle -PdrizzleTestSigning=true assembleRelease
 ```
