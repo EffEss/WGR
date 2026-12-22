@@ -7,11 +7,15 @@ on:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: ${{ contains(github.event.head_commit.message, '[icon-check]') && 'xcode-27' || 'macos-26' }}
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Use the release toolchain for icon checks
+        if: contains(github.event.head_commit.message, '[icon-check]')
+        run: echo 'DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer' >> "$GITHUB_ENV"
 
       - name: Verify shared Watch calibration
         run: |
@@ -57,6 +61,20 @@ jobs:
         with:
           name: idrizzle-ios
           path: build/iDrizzle.xcarchive
+
+      - name: Check installed icon metadata in the unsigned archive
+        if: contains(github.event.head_commit.message, '[icon-check]')
+        run: |
+          set -euo pipefail
+          app=build/iDrizzle.xcarchive/Products/Applications/iDrizzle.app
+          for bundle in "$app" "$app/AppClips/iDrizzleClip.app" "$app/Watch/iDrizzleWatch Watch App.app"; do
+            test -s "$bundle/Assets.car"
+            xcrun assetutil --info "$bundle/Assets.car" > "$RUNNER_TEMP/icons.json"
+            jq -er '[.[] | select(.Name == "AppIcon" or ((.RenditionName // "") | startswith("AppIcon")))] | if length == 0 then error("Missing AppIcon") else .[] | [.Name,.RenditionName,.PixelWidth,.PixelHeight,.SizeOnDisk] | @tsv end' "$RUNNER_TEMP/icons.json"
+          done
+          for png in "$app"/AppIcon*.png; do
+            sips -g pixelWidth -g pixelHeight -g hasAlpha "$png"
+          done
 
   apple-simulators:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[apple-sims]')

@@ -86,12 +86,16 @@ jobs:
           path: android/artifacts
           if-no-files-found: error
 
-      - name: Exercise Android startup, background and resume
+      - name: Check Android launcher and startup or run full smoke tests
         if: github.ref == 'refs/heads/mr-worldwide' || contains(github.event.head_commit.message, '[launcher]')
         timeout-minutes: 10
         run: |
           sudo chown "$USER" /dev/kvm
-          bash smoke.sh
+          if [[ "$GITHUB_REF" == refs/heads/mr-worldwide ]]; then
+            bash smoke.sh
+          else
+            bash smoke.sh --launcher
+          fi
       - name: Save emulator screenshots and memory samples
         if: always() && (github.ref == 'refs/heads/mr-worldwide' || contains(github.event.head_commit.message, '[launcher]'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

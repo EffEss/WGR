@@ -28,22 +28,41 @@ adb shell input keyevent 82
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb install artifacts/drizzle-mrww.apk
 # Capture the installed package icon in both the launcher and App info.
+for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
+  adb shell settings put global "$scale" 0
+done
+dump_screen() {
+  for attempt in {1..5}; do
+    if adb shell uiautomator dump "/sdcard/$1.xml" | grep -q 'dumped to' &&
+       adb pull "/sdcard/$1.xml" "smoke/$1.xml"; then return 0; fi
+    sleep 3
+  done
+  return 1
+}
 adb shell input keyevent HOME
-sleep 3
+sleep 10
 adb shell input swipe 540 1800 540 300 300
-sleep 2
+sleep 6
+dump_screen launcher || true
 adb exec-out screencap -p > smoke/launcher.png
 adb shell am start -W -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:com.drizzle.app
-sleep 2
+sleep 6
+dump_screen app-info || true
 adb exec-out screencap -p > smoke/app-info.png
 adb shell input keyevent HOME
+if [[ ${1:-} == --launcher ]]; then
+  adb shell am start -W -n com.drizzle.app/.MainActivity
+  sleep 20
+  adb shell pidof com.drizzle.app
+  adb exec-out screencap -p > smoke/foreground.png
+  exit 0
+fi
 start() {
   adb shell am start -W -n com.drizzle.app/.MainActivity
   sleep 18
   adb shell pidof com.drizzle.app
   if [[ "$1" == foreground ]]; then
-    adb shell uiautomator dump /sdcard/first.xml
-    adb pull /sdcard/first.xml smoke/first.xml
+    dump_screen first
     if grep -q 'com.android.systemui:id/immersive_cling_title' smoke/first.xml; then
       adb shell input tap 925 627
       sleep 3
@@ -56,8 +75,7 @@ start foreground
 # Select Chicago with the region picker, then check that it survives a stop.
 adb shell input tap 145 205
 sleep 2
-adb shell uiautomator dump /sdcard/window.xml
-adb pull /sdcard/window.xml smoke/picker.xml
+dump_screen picker
 point=$(python3 - <<'PY'
 import re, xml.etree.ElementTree as xml
 for node in xml.parse("smoke/picker.xml").iter("node"):
