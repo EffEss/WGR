@@ -8,8 +8,10 @@ The best*, smallest, worldwide weather application ever made.
 
 <p align="center">
   <strong>Drizzle 3.1.1 Worldwide</strong><br>
-  <a href="https://github.com/EffEss/WGR/releases/download/v3.1.1/Drizzle.exe">Windows x64 · 841.5 KiB</a> &nbsp; · &nbsp;
-  <a href="https://github.com/EffEss/WGR/releases/download/v3.1.1/Drizzle_v3.1.1.apk">Android APK · ~854 KiB</a> &nbsp; · &nbsp;
+  <a href="https://github.com/EffEss/WGR/releases/download/v3.1.1/Drizzle.exe">Windows x64 · 862 KB</a> &nbsp; · &nbsp;
+  <a href="https://github.com/EffEss/WGR/releases/download/v3.1.1/Drizzle_v3.1.1.apk">Android APK · 874 KB</a> &nbsp; · &nbsp;
+  <a href="https://apps.apple.com/app/id6775106474">iPhone and iPad · 809–810 KB</a><br>
+  <a href="#how-it-stays-small">Compare download sizes</a> &nbsp; · &nbsp;
   <a href="https://github.com/EffEss/WGR/releases/tag/v3.1.1">Release notes</a>
 </p>
 
@@ -83,7 +85,7 @@ On Apple Watch, tap the region name to change maps, toggle wind or refresh. The 
 | Platform | Drizzle 3.1.1 | Requirements |
 | --- | --- | --- |
 | Windows | `Drizzle.exe` · 861,696 bytes | Windows 10 or 11 x64 with Microsoft Edge WebView2 Runtime |
-| Android | `Drizzle_v3.1.1.apk` · about 854 KiB | Android 7 or later with an up-to-date WebView and WebGL |
+| Android | `Drizzle_v3.1.1.apk` · 873,987 bytes | Android 7 or later with an up-to-date WebView and WebGL |
 | iPhone and iPad | [iDrizzle](https://apps.apple.com/app/id6775106474) | iOS or iPadOS 16.4 or later |
 | Apple Watch | Regional radar, satellite imagery and wind | Paired Apple Watch with watchOS 26.5 or later |
 | Garmin | [Original watch viewer](README-classic.md) | Unchanged in 3.1 |
@@ -113,11 +115,27 @@ The globe displays observations. On a slow or delayed feed, check the source tim
 
 ## How it stays small
 
-One WebGL viewer runs inside WebView2, Android WebView and WKWebView. Drizzle extracts the weather pixels from images and projects them onto a common map. The operating system supplies the browser engine. Weather arrives on demand.
+**Drizzle 3.1.1 comes in under 900 KB on Windows, Android, iPhone and iPad.** The Windows EXE is still 4.6 times the size of the [original US-only viewer](README-classic.md). It now carries a globe with 7,342 cities, 258 countries and territories, and 254,785 map vertices.
 
-The original [US viewer](README-classic.md) fit in a 187,392-byte Windows executable. Worldwide adds 7,342 cities, 258 country or territory entries and 254,785 vertices across the map layers. The build packs the coordinates losslessly. The Windows EXE and Android APK each fit below 1 MB before runtime data and cache.
+| Download | US-only | Worldwide 3.1.0 | Worldwide 3.1.1 |
+| --- | ---: | ---: | ---: |
+| Windows EXE | 187 KB | 866 KB | **862 KB** |
+| Android APK | ~222 KB | 933 KB | **874 KB** |
+| iPhone | ~176 KB | 1.52–1.55 MB | **810 KB** |
+| iPad | — | 1.55 MB | **809–810 KB** |
 
-The same globe and radar drop appear on Windows, iOS and Android. The 1024 px Apple icon shrank from 594,380 to 27,734 bytes. In comparable unsigned Xcode builds, the combined iPhone, Watch and App Clip bundles went from 6.18 MB to 4.07 MB. App Store downloads vary by device.
+Windows and Android sizes are the release files rounded to the nearest 1,000 bytes. The original mobile figures are estimates from the classic README. Apple’s figures are App Store Connect estimates for each device. Weather downloads and cache are separate.
+
+The same globe and radar drop now appear on all three platforms. The 1024 px Apple icon shrank from 594,380 to 27,734 bytes. Apple estimates a **48%** smaller download for most iPhones without reducing map detail or radar resolution.
+
+| Apple size estimate | 3.1.0 (30.1) | 3.1.1 (31.1111) |
+| --- | ---: | ---: |
+| iPhone installed | 2.14–2.18 MB | **1.43 MB** |
+| iPad installed | 2.18 MB | **1.43 MB** |
+| Universal download | 3.27 MB | **846 KB** |
+| Universal installed | 4.30 MB | **1.48 MB** |
+
+One WebGL viewer runs inside WebView2, Android WebView and WKWebView. The operating system supplies the browser engine. Drizzle packs the map coordinates losslessly and fetches weather on demand.
 
 | Inside the Windows EXE | Bytes |
 | --- | ---: |
@@ -158,6 +176,8 @@ Only use a test key for local testing. The production workflow on `master` signs
 ### Build for iPhone and iPad
 
 Open [ios/iDrizzle.xcodeproj](ios/iDrizzle.xcodeproj) with Xcode 26.5 or later. The [unsigned iOS build](.github/workflows/ios.yml) and local builds pack the globe automatically using the included GIF decoder. Simulator builds work without a team or local signing file.
+
+For App Store submissions, use Xcode 27 or later with the iOS 27 SDK or later. The [release workflow](.github/workflows/ios-release.yml) selects Xcode 27.2 for releases after 3.1.1. Apple announced the April 2027 SDK requirement in notice ITMS-90725.
 
 | 3.1 scheme | Simulator |
 | --- | --- |
